@@ -70,6 +70,11 @@ export type TakePayload = {
 
 export const CHOICE_LABELS = ["ก", "ข", "ค", "ง", "จ", "ฉ"];
 
+/** คะแนนแบบทดสอบ → คะแนนช่อง K: เทียบสัดส่วนแล้วปัดเป็นจำนวนเต็ม (0.5 ปัดขึ้น) เช่น 22/40 → 6/10 */
+export function quizToK(score: number, maxScore: number, kMax: number): number {
+  return maxScore > 0 ? Math.round((score * kMax) / maxScore) : 0;
+}
+
 /** ผลเมื่อการทำนี้ส่งไปแล้ว (quiz_start คืนแบบนี้แทนโจทย์) */
 export type SubmittedResult = {
   status: "submitted";
