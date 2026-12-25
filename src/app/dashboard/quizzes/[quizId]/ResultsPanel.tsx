@@ -8,6 +8,7 @@ import { compareRoster } from "@/lib/students/order";
 import { describeDevice, type DeviceEvent } from "@/lib/device";
 import { CHOICE_LABELS, SUBMIT_REASON_TEXT, type Quiz, type QuizAttempt, type QuizQuestion } from "@/lib/quiz";
 import ItemAnalysis, { itemStats } from "./ItemAnalysis";
+import KScorePanel from "./KScorePanel";
 
 /** เวลารวมที่ออกไปจากหน้าข้อสอบ (วินาที) */
 function awaySeconds(a: QuizAttempt) {
@@ -49,7 +50,7 @@ const th = new Intl.Collator("th", { numeric: true });
 /**
  * ผลสอบรายคน กรองตามห้องได้ · ตรวจใหม่ (หลังแก้เฉลย/เก็บคนที่หมดเวลาแต่ไม่ได้กดส่ง)
  * · ให้ทำใหม่ (ลบการทำของคนนั้น) · ดาวน์โหลด Excel
- * คะแนนยังไม่เข้าช่อง K — ครูดูผลดิบแล้วค่อยตัดสินใจ
+ * คะแนนไม่เข้าช่อง K เอง — ครูดูผลดิบแล้วค่อยกด "ส่งคะแนนเข้า K" (KScorePanel)
  */
 export default function ResultsPanel({
   quiz,
@@ -308,6 +309,12 @@ export default function ResultsPanel({
           </button>
         </span>
       </div>
+
+      <KScorePanel
+        quiz={quiz}
+        scope={room ? ` (${room})` : ""}
+        rows={submitted.map((r) => ({ enrollmentId: r.id, score: r.attempt!.score ?? 0, maxScore: r.attempt!.max_score }))}
+      />
 
       {error && (
         <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-300 rounded-sm px-3 py-2">
