@@ -1,6 +1,29 @@
-/** ห้องทดลองเสมือนทั้งหมด — เปิดได้โดยไม่ต้องล็อกอิน */
-export const LABS = [
-  { href: "/lab/polarizer", act: "18.1", title: "ความสว่างของแสงเมื่อผ่านแผ่นโพลารอยด์", chapter: "บทที่ 18 คลื่นแม่เหล็กไฟฟ้า", note: "หมุนแผ่นโพลารอยด์ หามุมที่สว่างที่สุดและมืดที่สุด", image: "/labs/thumb-polarizer.jpg" },
-  { href: "/lab/spectrum", act: "19.1", title: "สเปกตรัมของแก๊สร้อน", chapter: "บทที่ 19 ฟิสิกส์อะตอม", note: "มองหลอดแก๊สผ่านเกรตติง แล้วคำนวณความยาวคลื่น", image: "/labs/thumb-spectrum.jpg" },
-  { href: "/lab/decay", act: "20.1 และ 20.2", title: "การสลายและครึ่งชีวิต", chapter: "บทที่ 20 ฟิสิกส์นิวเคลียร์", note: "ทอดลูกบาศก์แต้มสีแทนนิวเคลียส แล้วหาครึ่งชีวิตจากกราฟ", image: "/labs/thumb-decay.jpg" },
-] as const;
+/**
+ * ห้องทดลองเสมือนทั้งหมด — เปิดได้โดยไม่ต้องล็อกอิน
+ * เรียงตามลำดับเนื้อหาในหนังสือเรียน: เล่ม 5 (เทอม 1) แล้วเล่ม 6 (เทอม 2)
+ */
+export type Lab = { href: string; act: string; title: string; chapter: string; note: string; image: string };
+export type LabBook = { id: string; title: string; labs: Lab[] };
+
+export const LAB_BOOKS: LabBook[] = [
+  {
+    id: "book5",
+    title: "ฟิสิกส์ เล่ม 5 (เทอม 1)",
+    labs: [
+      { href: "/lab/wire-field", act: "กิจกรรม 15.1", title: "สนามแม่เหล็กจากกระแสไฟฟ้าผ่านลวดตัวนำ", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "โรยผงเหล็กและวางเข็มทิศรอบลวดสามแบบ", image: "/labs/thumb-wire-field.jpg" },
+      { href: "/lab/wire-force", act: "กิจกรรม 15.2", title: "แรงกระทำต่อลวดตัวนำในสนามแม่เหล็ก", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "กลับทิศกระแสและขั้วแม่เหล็ก แล้วดูทิศที่ลวดเคลื่อน", image: "/labs/thumb-wire-force.jpg" },
+      { href: "/lab/induction", act: "กิจกรรม 15.3", title: "กระแสไฟฟ้าเหนี่ยวนำ", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "เคลื่อนแม่เหล็กเข้าออกขดลวด แล้วอ่านแกลแวนอมิเตอร์", image: "/labs/thumb-induction.jpg" },
+      { href: "/lab/generator", act: "กิจกรรม 15.4", title: "เครื่องกำเนิดไฟฟ้า", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "เทียบวงแหวนแยกกับวงแหวนผ่าซีก ได้ไฟฟ้าต่างกันอย่างไร", image: "/labs/thumb-generator.jpg" },
+    ],
+  },
+  {
+    id: "book6",
+    title: "ฟิสิกส์ เล่ม 6 (เทอม 2)",
+    labs: [
+      { href: "/lab/polarizer", act: "กิจกรรม 18.1", title: "ความสว่างของแสงเมื่อผ่านแผ่นโพลารอยด์", chapter: "บทที่ 18 คลื่นแม่เหล็กไฟฟ้า", note: "หมุนแผ่นโพลารอยด์ หามุมที่สว่างที่สุดและมืดที่สุด", image: "/labs/thumb-polarizer.jpg" },
+      { href: "/lab/spectrum", act: "กิจกรรม 19.1", title: "สเปกตรัมของแก๊สร้อน", chapter: "บทที่ 19 ฟิสิกส์อะตอม", note: "มองหลอดแก๊สผ่านเกรตติง แล้วคำนวณความยาวคลื่น", image: "/labs/thumb-spectrum.jpg" },
+      { href: "/lab/photoelectric", act: "แลปเสริม หัวข้อ 19.2", title: "ปรากฏการณ์โฟโตอิเล็กทริก", chapter: "บทที่ 19 ฟิสิกส์อะตอม", note: "วัดความต่างศักย์หยุดยั้ง แล้วหาค่าคงตัวของพลังค์จากกราฟ", image: "/labs/thumb-photoelectric.jpg" },
+      { href: "/lab/decay", act: "กิจกรรม 20.1 และ 20.2", title: "การสลายและครึ่งชีวิต", chapter: "บทที่ 20 ฟิสิกส์นิวเคลียร์", note: "ทอดลูกบาศก์แต้มสีแทนนิวเคลียส แล้วหาครึ่งชีวิตจากกราฟ", image: "/labs/thumb-decay.jpg" },
+    ],
+  },
+];

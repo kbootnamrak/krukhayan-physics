@@ -24,9 +24,12 @@ export default async function DashboardPage() {
   const links = [
     { href: "/dashboard/courses", label: "รายวิชาของฉัน", note: isTeacher ? "กรอกคะแนน · นักเรียน · สื่อการสอน" : "ดูคะแนนและสื่อการสอน", color: "var(--trace-magenta)" },
     { href: "/dashboard/guide/physics5-final", label: "แนวข้อสอบปลายภาค ฟิสิกส์ 5", note: "หัวข้อ · สูตร · จุดที่ต้องระวัง", color: "var(--trace-cyan)" },
-    { href: "/lab", label: "ห้องทดลองเสมือน 3 มิติ", note: "กิจกรรม 18.1, 19.1, 20.1 และ 20.2", color: "var(--trace-yellow)" },
+    { href: "/lab", label: "ห้องทดลองเสมือน 3 มิติ", note: "ทดลองตามหนังสือเรียนฟิสิกส์ ม.6", color: "var(--trace-yellow)" },
     ...(isTeacher
-      ? [{ href: "/dashboard/admin", label: "จัดการวิชา / ปีการศึกษา", note: "เปิดวิชา ตั้งเทอม", color: "var(--trace-cyan)" }]
+      ? [
+          { href: "/dashboard/admin", label: "จัดการวิชา / ปีการศึกษา", note: "เปิดวิชา ตั้งเทอม", color: "var(--trace-cyan)" },
+          { href: "/dashboard/visits", label: "สถิติผู้เข้าเว็บ", note: "จำนวนคนต่อวัน · หน้าที่เปิดบ่อย", color: "var(--trace-magenta)" },
+        ]
       : []),
     { href: "/dashboard/iot", label: "เครื่องวัดอุณหภูมิและความชื้น", note: "ข้อมูลจากบอร์ด ESP32", color: "var(--trace-yellow)" },
     { href: "/dashboard/account", label: "บัญชีของฉัน", note: "เปลี่ยนรหัสผ่าน", color: "var(--trace-lime)" },

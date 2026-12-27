@@ -1,10 +1,10 @@
-"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ 6 (กิจกรรม 18.1, 19.1, 20.1, 20.2)
+"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ ม.6 (กิจกรรม 15.1–15.4, 18.1, 19.1, 20.1, 20.2 และแลปเสริมโฟโตอิเล็กทริก)
 
-สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|dice ...]
+สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|photo|dice|magnet ...]
 หน่วยเมตร · ผิวโต๊ะคือ z = 0 · ด้านหน้าอุปกรณ์หันไปทาง -Y (three.js: +Z)
 """
 import bpy, math, sys, os
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = os.path.abspath(ARGS[0])
@@ -357,5 +357,289 @@ def spectrum():
     export("spectrum.glb")
 
 
-for name in ARGS[1:] or ("polarizer", "spectrum", "dice"):
-    {"polarizer": polarizer, "spectrum": spectrum, "dice": dice}[name]()
+# ------------------------------------------------------------------ แลปเสริม 19.2 โฟโตอิเล็กทริก
+def photo():
+    """แสงเดินทางตามแกน +x ที่ความสูง A · จุดกำเนิดของทุกชิ้นอยู่ที่ผิวโต๊ะ (ยกเว้น Wheel, Knob = แกนหมุน)"""
+    reset()
+    A = 0.15
+    steel = mat("steel", (0.62, 0.65, 0.7), 0.28, 1)
+    silver = mat("cathode", (0.70, 0.68, 0.62), 0.38, 0.9)
+    black = mat("black", (0.018, 0.02, 0.028), 0.42)
+    grey = mat("enamelGrey", (0.30, 0.34, 0.36), 0.4, 0.15)
+    cream = mat("cream", (0.78, 0.74, 0.62), 0.45)
+    white = mat("print", (0.9, 0.92, 0.95), 0.6)
+    red = mat("red", (0.6, 0.02, 0.03), 0.35)
+    brown = mat("bakelite", (0.09, 0.035, 0.02), 0.3)
+    brass = mat("brass", (0.75, 0.5, 0.16), 0.25, 1)
+    glass = mat("glass", (0.9, 0.95, 1), 0.05)
+    face_x = (math.pi / 2, 0, math.pi / 2)  # ตัวอักษรหันไปทาง +x
+
+    # โคมหลอดไอปรอท ลำแสงออกทาง +x
+    body = box((0.13, 0.12, 0.20), (0, 0, A + 0.01), grey, 0.008, 4)
+    cut(body, box((0.12, 0.11, 0.19), (0, 0, A + 0.01), grey, 0))
+    cut(body, cyl(0.024, 0.05, (0.065, 0, A), grey, "X", v=64))
+    for i in range(5):
+        cut(body, box((0.006, 0.08, 0.04), (-0.036 + i * 0.018, 0, A + 0.11), grey, 0.002, 2))
+    parts = [body, tube(0.031, 0.0235, 0.035, (0.080, 0, A), black, "X"),
+             box((0.15, 0.13, 0.014), (0, 0, 0.007), black, 0.004, 3), cyl(0.014, 0.04, (0, 0, 0.032), steel),
+             text("MERCURY LAMP", 0.012, (0, -0.0602, A + 0.045), white), text("Hg", 0.03, (0, -0.0602, A + 0.005), white)]
+    join("HgLamp", parts)
+
+    # จานแผ่นกรองแสงหมุนได้ 6 ช่อง ช่องบนสุดตรงแนวแสง
+    R, r = 0.048, 0.0165
+    disc = cyl(0.073, 0.006, (0, 0, 0), black, "X", v=96)
+    rims, words = [], []
+    for i, nm in enumerate((313, 365, 405, 436, 546, 578)):
+        phi = math.radians(60 * i)
+        c = (0, -R * math.sin(phi), R * math.cos(phi))
+        cut(disc, cyl(r, 0.03, c, black, "X", v=48))
+        rims.append(tube(r + 0.002, r - 0.0004, 0.009, c, steel, "X", 0.0005, 48))
+        t = text(str(nm), 0.0085, (0.0031, 0, R - 0.0235), white, face_x)
+        t.matrix_world = Matrix.Rotation(phi, 4, "X") @ t.matrix_world
+        words.append(t)
+    finish(disc, black, 0.001, 2)
+    join("Wheel", [disc, cyl(0.007, 0.014, (0, 0, 0), steel, "X", 0.001), *rims, *words])
+    hub = A - R
+    join("WheelStand", [box((0.07, 0.10, 0.012), (-0.012, 0, 0.006), black, 0.004, 3),
+                        cyl(0.0055, hub, (-0.016, 0, hub / 2 + 0.006), steel),
+                        cyl(0.010, 0.014, (-0.014, 0, hub), black, "X", 0.0015)])
+
+    # ม่านปรับความเข้มแสง (ใบม่านวาดฝั่งเว็บ)
+    join("IrisStand", [tube(0.036, 0.0275, 0.012, (0, 0, A), black, "X", 0.001),
+                       cyl(0.0035, 0.022, (0, 0, A + 0.046), steel, bevel=0.001, v=20),
+                       cyl(0.0055, A - 0.045, (0, 0, (A - 0.036) / 2 + 0.004), steel),
+                       cyl(0.036, 0.013, (0, 0, 0.0065), black, bevel=0.003, v=64)])
+
+    # หลอดโฟโต: แคโทดโค้งครึ่งทรงกระบอก เปิดรับแสงทาง -x แอโนดเป็นแท่งที่แกนกลาง
+    base = [box((0.11, 0.11, 0.022), (0, 0, 0.011), black, 0.005, 4), cyl(0.031, 0.036, (0, 0, 0.040), brown, bevel=0.004, v=64),
+            cyl(0.034, 0.006, (0, 0, 0.060), steel, bevel=0.001, v=64)]
+    for y, m in ((-0.03, red), (0.03, black)):
+        base.append(cyl(0.006, 0.014, (0.060, y, 0.011), m, "X", 0.001, 24))
+    base.append(text("PHOTOTUBE", 0.0095, (0, -0.0552, 0.011), white))
+    for x, y in ((0.018, 0.012), (0.018, -0.012)):
+        base.append(cyl(0.0011, 0.05, (x, y, 0.086), steel, v=10))
+    base.append(cyl(0.0015, 0.135, (0, 0, 0.1275), steel, v=16))
+    base.append(cyl(0.004, 0.012, (0, 0, 0.069), glass, v=20))
+    join("TubeBase", base)
+    H, rc, n = 0.076, 0.024, 28
+    verts, faces = [], []
+    for rr in (rc, rc + 0.0012):
+        for i in range(n + 1):
+            a = math.radians(-82 + 164 * i / n)
+            verts += [(rr * math.cos(a), rr * math.sin(a), A - H / 2), (rr * math.cos(a), rr * math.sin(a), A + H / 2)]
+    k = 2 * (n + 1)
+    for i in range(n):
+        a = 2 * i
+        faces += [(a, a + 1, a + 3, a + 2), (k + a, k + a + 2, k + a + 3, k + a + 1), (a, a + 2, k + a + 2, k + a), (a + 1, k + a + 1, k + a + 3, a + 3)]
+    faces += [(0, k, k + 1, 1), (k - 2, k - 1, 2 * k - 1, 2 * k - 2)]
+    me = bpy.data.meshes.new("cathode")
+    me.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new("cathode", me)
+    bpy.context.collection.objects.link(o)
+    join("Cathode", [finish(o, silver)])
+    prof = [(0.028, 0.062), (0.0325, 0.070), (0.0335, 0.082), (0.0335, 0.205)]
+    prof += [(max(0.0003, 0.0335 * math.cos(math.radians(a))), 0.205 + 0.026 * math.sin(math.radians(a))) for a in range(10, 91, 10)]
+    join("TubeGlass", [lathe(prof, glass, 64)])
+
+    # แหล่งจ่ายไฟปรับค่าได้ + มิเตอร์สองช่อง (ตัวเลขวาดฝั่งเว็บ)
+    W, D, Hh = 0.24, 0.13, 0.145
+    f = -D / 2
+    parts = [box((W, D, Hh), (0, 0, Hh / 2 + 0.008), cream, 0.008, 4), box((W - 0.016, 0.003, Hh - 0.018), (0, f - 0.0005, Hh / 2 + 0.008), black, 0.001, 2)]
+    for x in (-0.1, 0.1):
+        for y in (-0.045, 0.045):
+            parts.append(cyl(0.009, 0.010, (x, y, 0.005), black, bevel=0.001, v=24))
+    yf = f - 0.0022
+    for x, s in ((-0.056, "VOLTAGE  (V)"), (0.056, "CURRENT  (uA)")):
+        parts.append(box((0.100, 0.003, 0.046), (x, f - 0.001, 0.112), grey, 0.001, 2))
+        parts.append(text(s, 0.0085, (x, yf, 0.080), white))
+    for i in range(11):
+        a = math.radians(225 - 27 * i)
+        parts.append(box((0.006, 0.0008, 0.0012), (-0.056 + 0.027 * math.cos(a), yf, 0.044 + 0.027 * math.sin(a)), white, 0, 1, (0, -a, 0)))
+    for x, m in ((0.030, red), (0.056, black), (0.082, brass)):
+        parts.append(cyl(0.0075, 0.018, (x, yf - 0.006, 0.036), m, "Y", 0.0015, 24))
+    join("Meter", parts)
+    join("Knob", [cyl(0.019, 0.018, (0, 0, 0), black, "Y", 0.002, 40), box((0.0025, 0.001, 0.014), (0, -0.0093, 0.010), white, 0.0002, 1)])
+
+    # สายไฟ: หลอดโฟโต (x 0.10) → ช่องเสียบหน้ามิเตอร์ (x 0.42, y -0.06)
+    ws = []
+    for i, (y, x, m) in enumerate(((-0.03, 0.030, red), (0.03, 0.056, black))):
+        a, b = Vector((0.168, y, 0.011)), Vector((0.42 + x, -0.06 + yf - 0.016, 0.036))
+        ws.append(wire([a, a + Vector((0.025, -0.02, -0.006)), Vector((0.235 + 0.01 * i, -0.12, 0.003)), Vector((0.32, -0.215 - 0.02 * i, 0.003)),
+                        Vector((b.x - 0.02, b.y - 0.055 - 0.012 * i, 0.006)), b + Vector((0, -0.016, -0.004)), b], 0.0022, m))
+    join("Leads", ws)
+    export("photo.glb")
+
+
+# ------------------------------------------------------------------ กิจกรรม 15.1–15.4 (เล่ม 5)
+def magnet():
+    reset()
+    steel = mat("steel", (0.62, 0.65, 0.7), 0.28, 1)
+    black = mat("black", (0.018, 0.02, 0.028), 0.42)
+    white = mat("print", (0.9, 0.92, 0.95), 0.6)
+    ink = mat("ink", (0.02, 0.02, 0.03), 0.6)
+    red = mat("red", (0.6, 0.02, 0.03), 0.35)
+    blue = mat("blue", (0.03, 0.10, 0.5), 0.35)
+    brass = mat("brass", (0.75, 0.5, 0.16), 0.25, 1)
+    copper = mat("copper", (0.80, 0.33, 0.14), 0.28, 1)
+    green = mat("cell", (0.03, 0.25, 0.14), 0.35, 0.3)
+    wood = mat("ply", (0.50, 0.31, 0.15), 0.6)
+    top = (0, 0, 0)
+
+    def post(x, y, z, m):
+        return [cyl(0.0055, 0.014, (x, y, z + 0.007), m, bevel=0.0015, v=24), cyl(0.0028, 0.006, (x, y, z + 0.016), brass, v=16)]
+
+    # กระบะถ่าน 1.5 V × 4 · ขั้วบวก/ลบอยู่ปลาย +x
+    parts = [box((0.170, 0.084, 0.010), (0, 0, 0.005), black, 0.002)]
+    for y in (-0.0405, 0.0405):
+        parts.append(box((0.170, 0.003, 0.024), (0, y, 0.015), black, 0.001))
+    for x in (-0.0835, 0.060):
+        parts.append(box((0.003, 0.084, 0.024), (x, 0, 0.015), black, 0.001))
+    for i, y in enumerate((-0.019, 0.019)):
+        for j, x in enumerate((-0.046, 0.022)):
+            d = 1 if i == 0 else -1
+            parts += [cyl(0.0168, 0.056, (x, y, 0.027), green, "X", 0.0015), cyl(0.0170, 0.012, (x + d * 0.021, y, 0.027), brass, "X", 0.001),
+                      cyl(0.005, 0.005, (x + d * 0.030, y, 0.027), steel, "X", 0.001, 20)]
+            parts.append(text("1.5 V", 0.012, (x - d * 0.006, y, 0.0439), white, top))
+    parts += post(0.073, -0.020, 0.010, red) + post(0.073, 0.020, 0.010, black)
+    parts += [text("+", 0.016, (0.073, -0.036, 0.0103), white, top), text("-", 0.016, (0.073, 0.036, 0.0103), white, top)]
+    join("Battery", parts)
+
+    # สวิตช์ใบมีด · จุดหมุนใบมีดอยู่ที่ x = -0.026 สูง 0.026
+    parts = [box((0.100, 0.044, 0.012), (0, 0, 0.006), wood, 0.002), *post(-0.042, 0, 0.012, black), *post(0.042, 0, 0.012, black)]
+    for x in (-0.026, 0.022):
+        for y in (-0.0035, 0.0035):
+            parts.append(box((0.009, 0.0014, 0.020), (x, y, 0.021), copper, 0.0004, 1))
+    join("Switch", parts)
+    join("Blade", [box((0.056, 0.0028, 0.007), (0.026, 0, 0), copper, 0.0006, 1), cyl(0.0055, 0.024, (0.064, 0, 0), black, "X", 0.002, 24),
+                   cyl(0.0018, 0.011, (0, 0, 0), steel, "Y", v=16)])
+
+    # แกลแวนอมิเตอร์ · เข็มหมุนรอบจุด (0, 0.050) หน้าปัดหันเข้าหาผู้เรียน
+    f = -0.024
+    parts = [box((0.150, 0.075, 0.030), (0, 0, 0.015), black, 0.004), box((0.140, 0.040, 0.108), (0, 0.002, 0.084), black, 0.005),
+             box((0.126, 0.002, 0.090), (0, f + 0.005, 0.086), white, 0.0005, 1)]
+    for i in range(-10, 11):
+        a = math.radians(90 - i * 4.5)
+        L = 0.009 if i % 5 == 0 else 0.0055
+        parts.append(box((L, 0.0006, 0.0009), ((0.066 - L / 2) * math.cos(a), f + 0.0038, 0.050 + (0.066 - L / 2) * math.sin(a)), ink, 0, 1, (0, -a, 0)))
+        if i % 5 == 0:
+            parts.append(text(str(abs(i)), 0.0075, (0.0725 * math.cos(a), f + 0.0038, 0.050 + 0.0725 * math.sin(a)), ink))
+    parts += [text("G", 0.016, (0, f + 0.0038, 0.082), ink), box((0.126, 0.004, 0.018), (0, f + 0.003, 0.0475), black, 0.001, 1), cyl(0.004, 0.006, (0, f + 0.001, 0.050), steel, "Y", 0.0005, 20)]
+    for x, m in ((-0.045, black), (0.045, red)):
+        parts.append(cyl(0.007, 0.018, (x, -0.044, 0.016), m, "Y", 0.0015, 24))
+        parts.append(cyl(0.0032, 0.008, (x, -0.056, 0.016), brass, "Y", v=16))
+    join("Galvo", parts)
+    join("GalvoNeedle", [box((0.0011, 0.0007, 0.060), (0, 0, 0.030), red, 0, 1)])
+
+    # เข็มทิศ · ขั้วเหนือ (แดง) ชี้ +x
+    parts = [cyl(0.0165, 0.007, (0, 0, 0.0035), brass, bevel=0.001, v=64)]
+    cut(parts[0], cyl(0.0148, 0.010, (0, 0, 0.0065), brass, v=64))
+    parts += [cyl(0.0148, 0.0008, (0, 0, 0.0019), white, v=64), cyl(0.0008, 0.0035, (0, 0, 0.0035), brass, v=12)]
+    for i in range(24):
+        a = math.radians(15 * i)
+        parts.append(box((0.0028 if i % 6 == 0 else 0.0014, 0.0004, 0.0002), (0.0129 * math.cos(a), 0.0129 * math.sin(a), 0.0024), ink, 0, 1, (0, 0, a)))
+    join("Compass", parts)
+    halves = []
+    for sgn, m in ((1, red), (-1, steel)):
+        me = bpy.data.meshes.new("n")
+        w, t, L = 0.0028, 0.0007, 0.0118
+        v = [(0, -w, 0), (sgn * L, 0, 0), (0, w, 0), (0, -w, t), (sgn * L, 0, t), (0, w, t)]
+        fc = [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2)] if sgn < 0 else [(2, 1, 0), (4, 5, 3), (1, 4, 3, 0), (2, 5, 4, 1)]
+        me.from_pydata(v, [], fc)
+        o = bpy.data.objects.new("n", me)
+        bpy.context.collection.objects.link(o)
+        halves.append(finish(o, m))
+    join("CompassNeedle", halves + [cyl(0.0013, 0.0016, (0, 0, 0.0008), brass, v=16)])
+
+    # แท่งแม่เหล็ก · ขั้ว N อยู่ปลาย +x จุดกำเนิดกลางแท่ง
+    parts = []
+    for sgn, m, s in ((1, red, "N"), (-1, blue, "S")):
+        parts += [box((0.055, 0.020, 0.014), (sgn * 0.0275, 0, 0), m, 0.0008, 2), text(s, 0.014, (sgn * 0.043, 0, 0.0071), white, top),
+                  text(s, 0.011, (sgn * 0.043, -0.0101, 0), white)]
+    join("BarMagnet", parts)
+
+    # ขดลวดทองแดงเคลือบฉนวนบนแกนกลวง · แกนขดลวดสูง 0.045
+    A, n = 0.045, 26
+    pts = []
+    for i in range(n * 16 + 1):
+        a = 2 * math.pi * i / 16
+        pts.append((-0.026 + 0.052 * i / (n * 16), 0.0235 * math.sin(a), A + 0.0235 * math.cos(a)))
+    c = bpy.data.curves.new("coil", "CURVE")
+    c.dimensions, c.bevel_depth, c.bevel_resolution = "3D", 0.00105, 2
+    sp = c.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for q, co in zip(sp.points, pts):
+        q.co = (*co, 1)
+    o = bpy.data.objects.new("coil", c)
+    bpy.context.collection.objects.link(o)
+    for x in bpy.context.selected_objects:
+        x.select_set(False)
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    c.materials.append(copper)
+    bpy.ops.object.convert(target="MESH")
+    coil = finish(bpy.context.object, copper)
+    parts = [coil, tube(0.0222, 0.0195, 0.060, (0, 0, A), black, "X", 0.0004), tube(0.031, 0.0195, 0.004, (-0.030, 0, A), black, "X", 0.0008),
+             tube(0.031, 0.0195, 0.004, (0.030, 0, A), black, "X", 0.0008), box((0.085, 0.070, 0.012), (0, 0, 0.006), wood, 0.002),
+             box((0.006, 0.030, 0.012), (-0.030, 0, 0.015), black, 0.001), box((0.006, 0.030, 0.012), (0.030, 0, 0.015), black, 0.001)]
+    parts += post(-0.030, -0.026, 0.012, black) + post(0.030, -0.026, 0.012, red)
+    join("CoilStand", parts)
+
+    # ฐานรองรับรูปตัวยูและราง (15.2) · รางอยู่ที่ y = ±0.05 สูง 0.060 (ผิวบน)
+    join("Yoke", [box((0.120, 0.150, 0.012), (0, 0.012, 0.018), black, 0.002), box((0.120, 0.008, 0.112), (0, 0.083, 0.068), black, 0.002),
+                  box((0.120, 0.124, 0.008), (0, 0.025, 0.120), black, 0.002), box((0.260, 0.180, 0.012), (0, 0.010, 0.006), wood, 0.002)])
+    parts = []
+    for y in (-0.05, 0.05):
+        parts.append(cyl(0.0022, 0.230, (0, y, 0.0578), brass, "X", v=20))
+        for x in (-0.110, 0.110):
+            parts.append(cyl(0.0035, 0.048, (x, y, 0.036), steel, bevel=0.0006, v=20))
+            parts.append(cyl(0.0052, 0.012, (x, y, 0.064), black, bevel=0.001, v=20))
+    for y, s in ((-0.05, "A"), (0.05, "B")):
+        parts += [box((0.020, 0.0015, 0.020), (0.110, y, 0.079), white, 0.0005, 1), text(s, 0.016, (0.110, y - 0.0009, 0.079), ink)]
+    join("Rails", parts)
+    join("Rod", [cyl(0.0026, 0.124, (0, 0, 0), copper, "Y", 0.0004, 24), *[tube(0.0042, 0.0024, 0.0015, (0, y, 0), steel, "Y", 0.0002, 24) for y in (-0.055, 0.055)]])
+    # แม่เหล็กขั้วข้าง: ขั้ว N อยู่ด้านบน
+    join("Slab", [box((0.095, 0.066, 0.007), (0, 0, 0.0035), red, 0.0008, 2), box((0.095, 0.066, 0.007), (0, 0, -0.0035), blue, 0.0008, 2),
+                  text("N", 0.008, (0, -0.0331, 0.0035), white), text("S", 0.008, (0, -0.0331, -0.0035), white)])
+
+    # เครื่องกำเนิดไฟฟ้า (15.4) · แกนหมุนชี้เข้าหาผู้เรียน สูง 0.085
+    h = 0.085
+    parts = [box((0.400, 0.210, 0.014), (-0.060, 0, 0.007), white, 0.003)]
+    for sgn, m, s in ((-1, red, "N"), (1, blue, "S")):
+        b = box((0.050, 0.070, 0.082), (sgn * 0.062, 0, h), m, 0.002)
+        cut(b, cyl(0.043, 0.2, (0, 0, h), m, "Y", v=72))
+        parts += [b, text(s, 0.026, (sgn * 0.069, -0.0352, h), white), box((0.050, 0.060, 0.032), (sgn * 0.066, 0, 0.029), black, 0.002)]
+    for y in (-0.052, 0.052):
+        parts += [box((0.018, 0.006, h - 0.006), (0, y, (h + 0.018) / 2), steel, 0.001), tube(0.012, 0.0035, 0.008, (0, y, h), steel, "Y")]
+    parts += [box((0.016, 0.010, h), (-0.200, 0.088, h / 2 + 0.012), steel, 0.001), cyl(0.004, 0.05, (-0.200, 0.066, h), steel, "Y", v=20)]
+    join("GenFrame", parts)
+    # โรเตอร์: ขดลวดสี่เหลี่ยม ระนาบขดลวดวางนอนเมื่อมุม = 0
+    parts = [cyl(0.0032, 0.200, (0, -0.012, 0), steel, "Y", v=20), cyl(0.010, 0.056, (0, 0, 0), black, "Y", 0.001, 32), cyl(0.013, 0.010, (0, 0.074, 0), black, "Y", 0.001, 40)]
+    for k in range(5):
+        z = (k - 2) * 0.0022
+        a, b = 0.0335 - abs(k - 2) * 0.0004, 0.031
+        for sx in (-1, 1):
+            parts.append(cyl(0.0011, 2 * b, (sx * a, 0, z), copper, "Y", v=10))
+        for sy in (-1, 1):
+            parts.append(cyl(0.0011, 2 * a, (0, sy * b, z), copper, "X", v=10))
+    parts += [box((0.064, 0.050, 0.004), (0, 0, 0), black, 0.001)]
+    join("Rotor", parts)
+    ins = lambda: cyl(0.0095, 0.034, (0, -0.080, 0), black, "Y", 0.0005, 40)
+    join("SlipRings", [ins(), tube(0.0125, 0.0094, 0.011, (0, -0.072, 0), brass, "Y"), tube(0.0125, 0.0094, 0.011, (0, -0.088, 0), brass, "Y")])
+    ring = tube(0.0125, 0.0094, 0.026, (0, -0.080, 0), brass, "Y")
+    cut(ring, box((0.0022, 0.05, 0.05), (0, -0.080, 0), brass, 0))
+    join("SplitRing", [ins(), ring])
+    # แปรงสัมผัส: แตะวงแหวนจากด้าน +x (หน้าสัมผัสอยู่ที่ x = 0.0125) ฝั่งเว็บกลับด้านให้อีกข้าง
+    join("Brush", [box((0.010, 0.006, 0.006), (0.0178, 0, h), black, 0.0008, 1), box((0.014, 0.0045, 0.0012), (0.028, 0, h), copper, 0.0003, 1),
+                   cyl(0.0035, h - 0.008, (0.036, 0, h / 2 + 0.010), steel, v=20), cyl(0.0065, 0.014, (0.036, 0, h + 0.010), black, bevel=0.0015, v=24)])
+    # วงล้อมือหมุน
+    parts = [tube(0.056, 0.047, 0.012, (0, 0, 0), black, "Y", 0.0015, 96), cyl(0.012, 0.014, (0, 0, 0), black, "Y", 0.001, 32)]
+    for i in range(5):
+        a = math.radians(72 * i)
+        parts.append(box((0.040, 0.006, 0.008), (0.029 * math.cos(a), 0, 0.029 * math.sin(a)), black, 0.001, 1, (0, -a, 0)))
+    parts += [cyl(0.0025, 0.034, (0.040, -0.018, 0), steel, "Y", v=16), cyl(0.0065, 0.026, (0.040, -0.030, 0), wood, "Y", 0.002, 24)]
+    join("HandWheel", parts)
+    export("magnet.glb")
+
+
+for name in ARGS[1:] or ("polarizer", "spectrum", "photo", "dice", "magnet"):
+    {"polarizer": polarizer, "spectrum": spectrum, "photo": photo, "dice": dice, "magnet": magnet}[name]()
