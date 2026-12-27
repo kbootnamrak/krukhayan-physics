@@ -63,6 +63,38 @@ export function Choice(p: { legend: string; options: string[]; value: string; di
   );
 }
 
+/** โครงหน้าแลป: ภาพกับปุ่มควบคุมอยู่ซ้าย (ค้างบนจอใหญ่) ใบกิจกรรมอยู่ขวา */
+export function LabLayout({ title, source, stage, children }: { title: React.ReactNode; source: string; stage: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
+      <div className="space-y-3 lg:sticky lg:top-4">{stage}</div>
+      <div className="space-y-4">
+        <header className="space-y-1">
+          <h1 className="font-display text-2xl font-bold text-slate-800">{title}</h1>
+          <p className="text-sm text-slate-600">{source}</p>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** กลุ่มปุ่มเลือกหนึ่งอย่าง */
+export function Pick<T extends string | number | boolean>({ legend, options, value, onPick }: { legend: string; options: [T, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <fieldset className="min-w-0 space-y-1.5">
+      <legend className="text-sm font-medium text-slate-700">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([v, label]) => (
+          <button key={String(v)} type="button" aria-pressed={v === value} onClick={() => onPick(v)} className={chip(v === value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 type Controller = { dispose: () => void };
 
 /** สร้างฉากครั้งเดียว และเก็บกวาดให้ถูกต้องแม้ออกจากหน้าระหว่างที่ยังโหลดโมเดลไม่เสร็จ */

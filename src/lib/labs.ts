@@ -1,13 +1,21 @@
 /**
  * ห้องทดลองเสมือนทั้งหมด — เปิดได้โดยไม่ต้องล็อกอิน
  * เรียงตามลำดับเนื้อหาในหนังสือเรียน: เล่ม 5 (เทอม 1) แล้วเล่ม 6 (เทอม 2)
- * เล่มที่ยังไม่มีแลปจะไม่แสดงในหน้ารวม
  */
 export type Lab = { href: string; act: string; title: string; chapter: string; note: string; image: string };
 export type LabBook = { id: string; title: string; labs: Lab[] };
 
 export const LAB_BOOKS: LabBook[] = [
-  { id: "book5", title: "ฟิสิกส์ เล่ม 5 (เทอม 1)", labs: [] },
+  {
+    id: "book5",
+    title: "ฟิสิกส์ เล่ม 5 (เทอม 1)",
+    labs: [
+      { href: "/lab/wire-field", act: "กิจกรรม 15.1", title: "สนามแม่เหล็กจากกระแสไฟฟ้าผ่านลวดตัวนำ", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "โรยผงเหล็กและวางเข็มทิศรอบลวดสามแบบ", image: "/labs/thumb-wire-field.jpg" },
+      { href: "/lab/wire-force", act: "กิจกรรม 15.2", title: "แรงกระทำต่อลวดตัวนำในสนามแม่เหล็ก", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "กลับทิศกระแสและขั้วแม่เหล็ก แล้วดูทิศที่ลวดเคลื่อน", image: "/labs/thumb-wire-force.jpg" },
+      { href: "/lab/induction", act: "กิจกรรม 15.3", title: "กระแสไฟฟ้าเหนี่ยวนำ", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "เคลื่อนแม่เหล็กเข้าออกขดลวด แล้วอ่านแกลแวนอมิเตอร์", image: "/labs/thumb-induction.jpg" },
+      { href: "/lab/generator", act: "กิจกรรม 15.4", title: "เครื่องกำเนิดไฟฟ้า", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "เทียบวงแหวนแยกกับวงแหวนผ่าซีก ได้ไฟฟ้าต่างกันอย่างไร", image: "/labs/thumb-generator.jpg" },
+    ],
+  },
   {
     id: "book6",
     title: "ฟิสิกส์ เล่ม 6 (เทอม 2)",
