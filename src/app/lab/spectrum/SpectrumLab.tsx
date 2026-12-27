@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   GRATING_D,
   GRATING_LINES_PER_CM,
@@ -12,7 +12,10 @@ import {
   type Reading,
   type SourceId,
 } from "@/lib/spectrum";
-import type { SceneState, SpectrumScene, View } from "./scene";
+import { SceneButton, SceneFrame, chip, useScene } from "../_shared/ui";
+import type { SceneState, View } from "./scene";
+
+const START: SceneState = { source: "lamp", power: false, distance: 1, view: "lab", zoom: false, pointer: 0.2, roomLight: true };
 
 /**
  * ห้องทดลองเสมือน กิจกรรม 19.1 การศึกษาสเปกตรัมของแก๊สร้อน
@@ -20,11 +23,6 @@ import type { SceneState, SpectrumScene, View } from "./scene";
  * บันทึก x₁ (ซ้าย) x₂ (ขวา) แล้วคำนวณ λ เอง — ระบบบอกเฉพาะ % ความคลาดเคลื่อนของคำตอบ
  */
 export default function SpectrumLab() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const sceneRef = useRef<SpectrumScene | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-
   const [source, setSource] = useState<SourceId>("lamp");
   const [power, setPower] = useState(false);
   const [distance, setDistance] = useState(1);
@@ -34,32 +32,13 @@ export default function SpectrumLab() {
   const [roomLight, setRoomLight] = useState(true);
   const [readings, setReadings] = useState<Reading[]>(emptyReadings);
   const [row, setRow] = useState(0);
-
-
-  // สร้างฉากครั้งเดียว (โหลด three.js เฉพาะหน้านี้)
-  useEffect(() => {
-    let disposed = false;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    import("./scene")
-      .then(({ createSpectrumScene }) => {
-        if (disposed) return;
-        // ค่าเริ่มต้นของฉาก — ค่าปัจจุบันถูกส่งตามทันทีจาก effect ด้านล่างเมื่อ ready
-        const initial: SceneState = { source: "lamp", power: false, distance: 1, view: "lab", zoom: false, pointer: 0.2, roomLight: true };
-        sceneRef.current = createSpectrumScene(canvas, initial, (x) => setPointer(x));
-        setReady(true);
-      })
-      .catch(() => setFailed("อุปกรณ์นี้เปิดภาพ 3 มิติไม่ได้ ลองเปิดด้วย Chrome หรือ Safari รุ่นใหม่"));
-    return () => {
-      disposed = true;
-      sceneRef.current?.dispose();
-      sceneRef.current = null;
-    };
-  }, []);
+  const { canvasRef, scene, failed } = useScene((canvas) =>
+    import("./scene").then(({ createSpectrumScene }) => createSpectrumScene(canvas, START, (x) => setPointer(x)))
+  );
 
   useEffect(() => {
-    sceneRef.current?.update({ source, power, distance, view, zoom, pointer, roomLight });
-  }, [source, power, distance, view, zoom, pointer, roomLight, ready]);
+    scene?.update({ source, power, distance, view, zoom, pointer, roomLight });
+  }, [scene, source, power, distance, view, zoom, pointer, roomLight]);
 
   const hasReadings = readings.some((r) => r.x1 !== null || r.x2 !== null);
   const scaleCm = 50 + pointer * 100;
@@ -80,47 +59,42 @@ export default function SpectrumLab() {
     if (!power) setPower(true);
   }
 
-  const chip = (on: boolean) =>
-    `min-h-11 rounded-sm border-2 px-3 text-sm font-semibold sm:min-h-9 ${
-      on ? "border-trace-cyan bg-[color-mix(in_oklch,var(--trace-cyan)_14%,transparent)] text-slate-800" : "border-slate-300 text-slate-600 hover:border-slate-400"
-    }`;
-
   return (
     <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
       {/* ---------------------------------------------------------------- ฉาก */}
       <div className="space-y-3 lg:sticky lg:top-4">
-        <div className="relative overflow-hidden rounded-sm border-2 border-slate-300 bg-[oklch(14%_0.03_265)]">
-          <canvas
-            ref={canvasRef}
-            aria-label="ฉาก 3 มิติของชุดทดลองสเปกตรัม"
-            className={`block h-[46dvh] min-h-[280px] w-full touch-none lg:h-[62dvh] ${view === "grating" ? "cursor-crosshair" : "cursor-grab"}`}
-          />
+        <SceneFrame
+          canvasRef={canvasRef}
+          label="ภาพ 3 มิติของชุดทดลองสเปกตรัม ไม้เมตร และเกรตติง"
+          ready={scene !== null}
+          failed={failed}
+          hint={view === "lab" ? "ลากเพื่อหมุนดูรอบโต๊ะ · ถ่างนิ้วหรือหมุนล้อเมาส์เพื่อซูม" : "ลากตัวชี้ไปตามไม้เมตร สเปกตรัมจะปรากฏเมื่อตัวชี้ถึงตำแหน่งนั้น"}
+        >
           {/* ขอบมืดเหมือนมองผ่านช่องเกรตติง */}
-          {view === "grating" && (
-            <div aria-hidden className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 90px 30px oklch(8% 0.02 265 / 0.9)" }} />
-          )}
-          {!ready && !failed && <p className="absolute inset-0 grid place-items-center text-sm text-[oklch(80%_0.02_265)]">กำลังเตรียมห้องทดลอง...</p>}
-          {failed && <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-[oklch(85%_0.02_265)]">{failed}</p>}
-
+          {view === "grating" && <div aria-hidden className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 70px 18px oklch(8% 0.01 265 / 0.85)" }} />}
           <div className="absolute left-2 top-2 flex gap-1.5">
-            <ViewButton on={view === "lab"} onClick={() => (setView("lab"), setZoom(false))}>
-              มุมห้องแล็บ
-            </ViewButton>
-            <ViewButton on={view === "grating"} onClick={lookThrough}>
+            <SceneButton
+              on={view === "lab"}
+              onClick={() => {
+                setView("lab");
+                setZoom(false);
+                scene?.recenter();
+              }}
+            >
+              มุมโต๊ะ
+            </SceneButton>
+            <SceneButton on={view === "grating"} onClick={lookThrough}>
               มองผ่านเกรตติง
-            </ViewButton>
+            </SceneButton>
           </div>
           {view === "grating" && (
             <div className="absolute right-2 top-2">
-              <ViewButton on={zoom} onClick={() => setZoom((z) => !z)}>
+              <SceneButton on={zoom} onClick={() => setZoom((z) => !z)}>
                 {zoom ? "ซูมออก" : "ซูมที่ตัวชี้"}
-              </ViewButton>
+              </SceneButton>
             </div>
           )}
-          <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs text-[oklch(82%_0.02_265)]">
-            {view === "lab" ? "ลากเพื่อหมุนดูรอบโต๊ะ · ถ่างนิ้วหรือหมุนล้อเมาส์เพื่อซูม" : "ลากตัวชี้กวาดไปตามไม้เมตร — สเปกตรัมจะปรากฏเมื่อตัวชี้ถึงตำแหน่งนั้น"}
-          </p>
-        </div>
+        </SceneFrame>
 
         {/* ตัวชี้อ่านตำแหน่ง */}
         <div className="space-y-2 rounded-sm border-2 border-slate-200 bg-white p-3">
@@ -174,7 +148,7 @@ export default function SpectrumLab() {
 
           <div className="flex flex-wrap gap-2">
             <button type="button" aria-pressed={power} onClick={() => setPower((p) => !p)} className={chip(power)}>
-              สวิตช์ชุดสเปกตรัม: {power ? "เปิด" : "ปิด"}
+              สวิตช์หลอดไฟ: {power ? "เปิด" : "ปิด"}
             </button>
             <button type="button" aria-pressed={!roomLight} onClick={() => setRoomLight((l) => !l)} className={chip(!roomLight)}>
               ไฟห้อง: {roomLight ? "เปิด" : "ปิด"}
@@ -284,7 +258,7 @@ export default function SpectrumLab() {
               {source !== "hydrogen"
                 ? "ตารางนี้ใช้กับหลอดไฮโดรเจน — เลือกแหล่งกำเนิดแสงเป็นไฮโดรเจนก่อน"
                 : !power
-                  ? "เปิดสวิตช์ชุดสเปกตรัมก่อน"
+                  ? "เปิดสวิตช์หลอดไฟก่อน"
                   : view !== "grating"
                     ? "กด \"มองผ่านเกรตติง\" เพื่อเห็นเส้นสเปกตรัม"
                     : "เลื่อนตัวชี้ออกจากกึ่งกลางไปที่เส้นสเปกตรัม"}
@@ -296,23 +270,6 @@ export default function SpectrumLab() {
         </section>
       </div>
     </div>
-  );
-}
-
-function ViewButton({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`min-h-11 rounded-sm border-2 px-3 text-sm font-semibold backdrop-blur-sm sm:min-h-9 ${
-        on
-          ? "border-[oklch(83%_0.14_205)] bg-[oklch(83%_0.14_205_/_0.22)] text-[oklch(97%_0.01_265)]"
-          : "border-[oklch(60%_0.03_265_/_0.7)] bg-[oklch(14%_0.03_265_/_0.6)] text-[oklch(85%_0.02_265)] hover:border-[oklch(80%_0.03_265)]"
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
