@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import VisitTotal from "@/components/VisitTotal";
 import DashboardHeader from "./DashboardHeader";
 import DeviceBeacon from "./DeviceBeacon";
 
@@ -17,6 +18,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <DashboardHeader displayName={user ? (profile?.full_name ?? user.email ?? "") : null} />
       {user && <DeviceBeacon />}
       <main className="flex-1">{children}</main>
+      <VisitTotal className="px-4 py-4 text-center" />
     </div>
   );
 }

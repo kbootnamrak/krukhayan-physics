@@ -9,6 +9,7 @@ import { authErrorMessage } from "@/lib/auth-error";
 import { loginEmailsFor } from "@/lib/students/pin";
 import AuthHashNotice from "@/app/AuthHashNotice";
 import { ChipMark, PhysicsHero } from "@/components/PhysicsArt";
+import VisitTotal from "@/components/VisitTotal";
 
 const AUTH_ERRORS: Record<string, string> = {
   link_invalid: "ลิงก์ในอีเมลหมดอายุหรือถูกใช้ไปแล้ว กรุณาขอลิงก์ใหม่",
@@ -274,6 +275,7 @@ export default function LoginPage() {
           <LoginForm />
         </Suspense>
         <PinLoginForm />
+        <VisitTotal className="text-center" />
       </section>
     </div>
   );
