@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 /** ชิ้นส่วนหน้าจอที่ห้องทดลองเสมือนใช้ร่วมกัน */
@@ -63,18 +64,139 @@ export function Choice(p: { legend: string; options: string[]; value: string; di
   );
 }
 
-/** โครงหน้าแลป: ภาพกับปุ่มควบคุมอยู่ซ้าย (ค้างบนจอใหญ่) ใบกิจกรรมอยู่ขวา */
-export function LabLayout({ title, source, stage, children }: { title: React.ReactNode; source: string; stage: React.ReactNode; children: React.ReactNode }) {
+/**
+ * โครงหน้าแลปแบบเต็มจอ: ภาพ 3 มิติเต็มพื้นที่ ปุ่มที่ใช้ทดลองซ้อนอยู่ด้านล่าง
+ * ตารางบันทึกผล กราฟ และคำถาม (children) อยู่ในแผงที่เปิดเมื่อต้องใช้ วิธีทดลองดูจากหนังสือเรียน
+ */
+export function LabLayout({ title, source, stage, controls, children }: { title: string; source: string; stage: React.ReactNode; controls: React.ReactNode; children: React.ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  const deck = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  const [bare, setBare] = useState(false);
+  const [full, setFull] = useState(false);
+  const [canFull, setCanFull] = useState(false);
+
+  // บอกฉากว่าขอบไหนถูกแผงบังอยู่เท่าไร
+  useEffect(() => {
+    const el = root.current;
+    const canvas = el?.querySelector("canvas");
+    if (!el || !canvas) return;
+    const measure = () => {
+      const side = window.matchMedia("(min-width: 1024px)").matches;
+      const s = open ? sheet.current?.getBoundingClientRect() : undefined;
+      const under = deck.current?.offsetHeight ?? 0;
+      const bottom = Math.max(under + 12, s && !side ? s.height : 0);
+      const inset = `52 ${s && side ? Math.round(s.width) : 0} ${Math.round(bottom)}`;
+      el.style.setProperty("--deck", `${Math.round(bottom)}px`);
+      if (canvas.dataset.inset === inset) return;
+      canvas.dataset.inset = inset;
+      canvas.dispatchEvent(new Event("inset"));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    if (deck.current) watch.observe(deck.current);
+    if (sheet.current) watch.observe(sheet.current);
+    return () => watch.disconnect();
+  }, [open, bare]);
+
+  useEffect(() => {
+    const sync = () => {
+      setCanFull(document.fullscreenEnabled === true);
+      setFull(document.fullscreenElement !== null);
+    };
+    const first = requestAnimationFrame(sync);
+    document.addEventListener("fullscreenchange", sync);
+    return () => {
+      cancelAnimationFrame(first);
+      document.removeEventListener("fullscreenchange", sync);
+    };
+  }, []);
+
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
-      <div className="space-y-3 lg:sticky lg:top-4">{stage}</div>
-      <div className="space-y-4">
-        <header className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-slate-800">{title}</h1>
-          <p className="text-sm text-slate-600">{source}</p>
-        </header>
-        {children}
+    <div ref={root} className="fixed inset-0 z-30 overflow-hidden bg-[oklch(20%_0.02_265)]">
+      {stage}
+      <header className="absolute inset-x-0 top-0 flex items-center gap-2 bg-[oklch(16%_0.03_265_/_0.82)] px-2 py-1 text-[oklch(97%_0.01_265)]">
+        <Link href="/lab" className="inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 text-sm font-semibold hover:bg-[oklch(100%_0_0_/_0.12)]">
+          <span aria-hidden className="mr-1.5">
+            ←
+          </span>
+          แลปทั้งหมด
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate font-display text-base font-bold max-sm:sr-only sm:text-lg">{title}</h1>
+        <span className="flex-1 sm:hidden" />
+        {canFull && (
+          <button
+            type="button"
+            onClick={() => void (full ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => {})}
+            className="min-h-11 shrink-0 rounded-sm px-2 text-sm font-semibold hover:bg-[oklch(100%_0_0_/_0.12)]"
+          >
+            {full ? "ออกจากเต็มจอ" : "เต็มจอ"}
+          </button>
+        )}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={`min-h-9 shrink-0 rounded-sm border-2 px-3 text-sm font-semibold ${open ? "border-[oklch(83%_0.14_205)]" : "border-[oklch(70%_0.03_265)] hover:border-[oklch(90%_0.02_265)]"}`}
+        >
+          {open ? "ปิดบันทึกผล" : "บันทึกผล"}
+        </button>
+      </header>
+
+      <div className={`pointer-events-none absolute bottom-0 left-0 right-0 flex justify-center p-2 ${open ? "max-lg:invisible lg:right-[26rem]" : ""}`}>
+        <div ref={deck} className="pointer-events-auto relative max-h-[44dvh] max-w-full overflow-y-auto rounded-sm border-2 border-slate-300 bg-[color-mix(in_oklch,var(--color-white)_90%,transparent)] p-2.5">
+          <div className={bare ? "hidden" : "flex flex-wrap items-end gap-x-5 gap-y-2 pr-14"}>{controls}</div>
+          <button
+            type="button"
+            aria-expanded={!bare}
+            onClick={() => setBare(!bare)}
+            className={`min-h-9 rounded-sm px-2 text-sm font-semibold text-slate-600 hover:text-slate-800 ${bare ? "" : "absolute right-1 top-1"}`}
+          >
+            {bare ? "แสดงปุ่มทดลอง" : "ซ่อน"}
+          </button>
+        </div>
       </div>
+
+      <aside
+        ref={sheet}
+        aria-label="บันทึกผลและคำถาม"
+        hidden={!open}
+        className="absolute bottom-0 right-0 space-y-4 overflow-y-auto border-slate-300 bg-slate-50 p-4 max-lg:left-0 max-lg:h-[56dvh] max-lg:border-t-2 lg:top-[52px] lg:w-[26rem] lg:border-l-2"
+      >
+        <div className="space-y-0.5">
+          <p className="font-display text-xl font-bold text-slate-800">{title}</p>
+          <p className="text-sm text-slate-600">{source}</p>
+        </div>
+        {children}
+      </aside>
+    </div>
+  );
+}
+
+/** ค่าที่อ่านได้ตอนนี้ แสดงในแถบควบคุม */
+export function Readout({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <p className="text-sm text-slate-600">
+      {label}
+      <b className="block font-num tnum text-xl leading-tight text-slate-800">{children}</b>
+    </p>
+  );
+}
+
+/** แถวปุ่มในแถบควบคุม */
+export const Row = ({ children }: { children: React.ReactNode }) => <div className="flex flex-wrap items-center gap-2">{children}</div>;
+
+/** ปุ่มเปลี่ยนมุมมองที่มุมซ้ายบนของภาพ */
+export function Views<T extends string>({ options, value, onPick }: { options: [T, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <div className="absolute left-2 top-[60px] flex flex-wrap gap-1.5">
+      {options.map(([v, label]) => (
+        <SceneButton key={v} on={options.length > 1 && v === value} onClick={() => onPick(v)}>
+          {label}
+        </SceneButton>
+      ))}
     </div>
   );
 }
@@ -82,8 +204,8 @@ export function LabLayout({ title, source, stage, children }: { title: React.Rea
 /** กลุ่มปุ่มเลือกหนึ่งอย่าง */
 export function Pick<T extends string | number | boolean>({ legend, options, value, onPick }: { legend: string; options: [T, string][]; value: T; onPick: (v: T) => void }) {
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      <legend className="text-sm font-medium text-slate-700">{legend}</legend>
+    <fieldset className="min-w-0 space-y-1">
+      <legend className="text-sm text-slate-600">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map(([v, label]) => (
           <button key={String(v)} type="button" aria-pressed={v === value} onClick={() => onPick(v)} className={chip(v === value)}>
@@ -145,8 +267,8 @@ export function SceneFrame({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-sm border-2 border-slate-300 bg-[oklch(20%_0.02_265)]">
-      <canvas ref={canvasRef} role="img" aria-label={label} className="block h-[46dvh] min-h-[280px] w-full cursor-grab touch-none lg:h-[62dvh]" />
+    <div className="absolute inset-0">
+      <canvas ref={canvasRef} role="img" aria-label={label} className="block h-full w-full cursor-grab touch-none" />
       {!ready && (
         <p role="status" className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-[oklch(90%_0.02_265)]">
           {failed ? "เปิดภาพ 3 มิติไม่สำเร็จ ลองโหลดหน้านี้ใหม่ หรือเปิดด้วย Chrome หรือ Safari รุ่นใหม่" : "กำลังจัดโต๊ะทดลอง..."}
@@ -154,7 +276,7 @@ export function SceneFrame({
       )}
       {ready && children}
       {ready && (
-        <p className="pointer-events-none absolute inset-x-0 bottom-2 px-2 text-center text-xs">
+        <p className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--deck,0px)+10px)] px-2 text-center text-xs">
           <span className="rounded-sm bg-[oklch(16%_0.03_265_/_0.75)] px-2 py-1 text-[oklch(95%_0.01_265)]">{hint}</span>
         </p>
       )}

@@ -177,7 +177,7 @@ export async function createPolarizerScene(canvas: HTMLCanvasElement, initial: P
   function applyView(now = false) {
     const eye = state.view === "eye";
     const tall = camera.aspect < 1;
-    camera.fov = eye ? (tall ? 42 : 32) : tall ? 56 : 38;
+    camera.fov = eye ? (tall ? 42 : 32) : tall ? 56 : 32;
     camera.updateProjectionMatrix();
     controls.enabled = !eye;
     controls.minDistance = 0.3;

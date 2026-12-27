@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { angleBetween, wrap360 } from "@/lib/polarizer";
 import { parseNumber } from "@/lib/decay";
-import { Choice, Panel, SceneButton, SceneFrame, chip, field, primary, useScene } from "../_shared/ui";
+import { Choice, LabLayout, Panel, SceneFrame, Views, chip, field, useScene } from "../_shared/ui";
 import type { PolarizerState, PolarizerView } from "./scene";
 
 /**
@@ -91,8 +91,10 @@ export default function PolarizerLab() {
   const ready = s.power && s.sheets === 2;
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
-      <div className="space-y-3 lg:sticky lg:top-4">
+    <LabLayout
+      title="ความสว่างของแสงเมื่อผ่านแผ่นโพลารอยด์"
+      source="ฟิสิกส์ เล่ม 6 กิจกรรม 18.1"
+      stage={
         <SceneFrame
           canvasRef={canvasRef}
           label="ภาพ 3 มิติของกล่องแสงและแผ่นโพลารอยด์บนโต๊ะทดลอง"
@@ -100,21 +102,34 @@ export default function PolarizerLab() {
           failed={failed}
           hint={s.sheets === 0 ? "ลากเพื่อหมุนดูรอบโต๊ะ" : "จับวงแหวนแล้วหมุนได้เลย อ่านมุมที่ลูกศรแดงด้านบน"}
         >
-          <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-            <SceneButton on={s.view === "table"} onClick={() => setView("table")}>
-              มุมโต๊ะ
-            </SceneButton>
-            <SceneButton on={s.view === "eye"} onClick={() => setView("eye")}>
-              มองที่หลอด
-            </SceneButton>
-          </div>
+          <Views options={[["table", "มุมโต๊ะ"], ["eye", "มองที่หลอด"]]} value={s.view} onPick={setView} />
         </SceneFrame>
-
-        <div className="space-y-2 rounded-sm border-2 border-slate-200 bg-white p-3">
+      }
+      controls={
+        <>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={s.power} onClick={() => setS({ ...s, power: !s.power })} className={chip(s.power)}>
+              หม้อแปลง 8 V: {s.power ? "เปิด" : "ปิด"}
+            </button>
+            <button type="button" aria-pressed={!s.roomLight} onClick={() => setS({ ...s, roomLight: !s.roomLight })} className={chip(!s.roomLight)}>
+              ไฟห้อง: {s.roomLight ? "เปิด" : "ปิด"}
+            </button>
+          </div>
+          <fieldset className="min-w-0 space-y-1.5">
+            <legend className="text-sm text-slate-600">แผ่นโพลารอยด์หน้าหลอด</legend>
+            <div className="flex flex-wrap gap-2">
+              {([0, 1, 2] as const).map((n) => (
+                <button key={n} type="button" aria-pressed={s.sheets === n} onClick={() => place(n)} className={chip(s.sheets === n)}>
+                  {n === 0 ? "ไม่วาง" : `${n} แผ่น`}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="w-80 max-w-full">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-display font-semibold text-slate-800">หมุนแผ่นที่ {active}</p>
+            <p className="text-sm text-slate-600">หมุนแผ่นที่ {active}</p>
             <p className="text-sm text-slate-600">
-              อ่านสเกลได้ <b className="font-num tnum text-lg text-slate-800">{angle.toFixed(0)}°</b>
+              อ่านสเกลได้ <b className="font-num tnum text-slate-800">{angle.toFixed(0)}°</b>
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -137,41 +152,23 @@ export default function PolarizerLab() {
             </button>
           </div>
           {!s.sheets && <p className="text-xs text-slate-500">ยังไม่ได้วางแผ่นโพลารอยด์หน้าหลอด</p>}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <header className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-slate-800">กิจกรรม 18.1 ความสว่างของแสงเมื่อผ่าน<span className="whitespace-nowrap">แผ่นโพลารอยด์</span></h1>
-          <p className="text-sm text-slate-600">ฟิสิกส์ 6 บทที่ 18 คลื่นแม่เหล็กไฟฟ้า</p>
-        </header>
-
-        <Panel title="ชุดทดลอง">
-          <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={s.power} onClick={() => setS({ ...s, power: !s.power })} className={chip(s.power)}>
-              หม้อแปลง 8 V: {s.power ? "เปิด" : "ปิด"}
+          </div>
+          {s.sheets === 2 && (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={!ready || !done2} onClick={() => setBright(Math.round(s.angle2) % 360)} className={`${chip(bright !== null)} py-2`}>
+              ตรงนี้สว่างที่สุด
+              <span className="block font-num tnum">{bright === null ? "–" : `${bright}°`}</span>
             </button>
-            <button type="button" aria-pressed={!s.roomLight} onClick={() => setS({ ...s, roomLight: !s.roomLight })} className={chip(!s.roomLight)}>
-              ไฟห้อง: {s.roomLight ? "เปิด" : "ปิด"}
+            <button type="button" disabled={!ready || !done2} onClick={() => setDarkest(Math.round(s.angle2) % 360)} className={`${chip(darkest !== null)} py-2`}>
+              ตรงนี้มืดที่สุด
+              <span className="block font-num tnum">{darkest === null ? "–" : `${darkest}°`}</span>
             </button>
           </div>
-          <fieldset className="min-w-0 space-y-1.5">
-            <legend className="text-sm font-medium text-slate-700">แผ่นโพลารอยด์หน้าหลอด</legend>
-            <div className="flex flex-wrap gap-2">
-              {([0, 1, 2] as const).map((n) => (
-                <button key={n} type="button" aria-pressed={s.sheets === n} onClick={() => place(n)} className={chip(s.sheets === n)}>
-                  {n === 0 ? "ไม่วาง" : `${n} แผ่น`}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <p className="text-xs text-slate-500">ในห้องจริงเราถือแผ่นไว้ในมือ ที่นี่ใส่ไว้ในวงแหวนที่มีสเกลมุม จะได้อ่านมุมง่ายขึ้น</p>
-        </Panel>
-
+          )}
+        </>
+      }
+    >
         <Panel title="ตอนที่ 1 มองผ่านแผ่นเดียว">
-          <p className="text-sm text-slate-600">
-            เปิดหม้อแปลง มองหลอดโดยตรงก่อน แล้ววาง 1 แผ่น หมุนให้ครบรอบพร้อมสังเกตความสว่าง
-          </p>
           <Progress value={share(seen1)} label="หมุนแผ่นที่ 1" />
           <Choice
             legend="เทียบกับมองโดยตรง แสงที่ผ่าน 1 แผ่น"
@@ -197,35 +194,18 @@ export default function PolarizerLab() {
         </Panel>
 
         <Panel title="ตอนที่ 2 มองผ่านสองแผ่น">
-          <p className="text-sm text-slate-600">
-            วางแผ่นที่ 2 ซ้อนข้างหน้า แผ่นที่ 1 อยู่นิ่ง หมุนเฉพาะแผ่นที่ 2 ให้ครบรอบ แล้วกลับไปหาตำแหน่งที่สว่างที่สุดกับมืดที่สุด
-          </p>
           <Progress value={share(seen2)} label="หมุนแผ่นที่ 2" />
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={!ready || !done2} onClick={() => setBright(Math.round(s.angle2) % 360)} className={`${chip(bright !== null)} py-2`}>
-              ตรงนี้สว่างที่สุด
-              <span className="block font-num tnum text-lg">{bright === null ? "–" : `${bright}°`}</span>
-            </button>
-            <button type="button" disabled={!ready || !done2} onClick={() => setDarkest(Math.round(s.angle2) % 360)} className={`${chip(darkest !== null)} py-2`}>
-              ตรงนี้มืดที่สุด
-              <span className="block font-num tnum text-lg">{darkest === null ? "–" : `${darkest}°`}</span>
-            </button>
-          </div>
-          {!done2 && <p className="text-xs text-slate-500">บันทึกได้เมื่อหมุนแผ่นที่ 2 ครบรอบแล้ว</p>}
+          <p className="text-sm text-slate-700">
+            สว่างที่สุด <b className="font-num tnum">{bright === null ? "–" : `${bright}°`}</b> · มืดที่สุด <b className="font-num tnum">{darkest === null ? "–" : `${darkest}°`}</b>
+          </p>
+          {!done2 && <p className="text-xs text-slate-500">หมุนแผ่นที่ 2 ให้ครบรอบก่อน แล้วกดบันทึกตำแหน่งที่แถบปุ่มใต้ภาพ</p>}
           <label className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-slate-700">
             จากสว่างที่สุดถึงมืดที่สุดที่อยู่ถัดกัน หมุนไปกี่องศา
             <input inputMode="decimal" value={answer} disabled={measured === null} onChange={(e) => setAnswer(e.target.value)} className={`${field} w-24 disabled:opacity-40`} />
           </label>
           {measured !== null && ans !== null && <Verdict measured={measured} answer={ans} found={found} />}
         </Panel>
-
-        {s.view !== "eye" && s.sheets > 0 && (
-          <button type="button" onClick={() => setView("eye")} className={primary}>
-            มองที่หลอดผ่านแผ่นโพลารอยด์
-          </button>
-        )}
-      </div>
-    </div>
+    </LabLayout>
   );
 }
 

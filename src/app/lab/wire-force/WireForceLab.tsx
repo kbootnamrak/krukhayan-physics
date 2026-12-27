@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Choice, LabLayout, Panel, Pick, SceneButton, SceneFrame, chip, useScene } from "../_shared/ui";
+import { Choice, LabLayout, Panel, Pick, SceneFrame, Row, Views, chip, useScene } from "../_shared/ui";
 import type { ForceState, ForceView } from "./scene";
 
 const START: ForceState = { on: false, aToB: true, fieldUp: true, arrows: false };
@@ -46,18 +46,31 @@ export default function WireForceLab() {
       title="แรงกระทำต่อลวดตัวนำที่มีกระแสไฟฟ้าผ่านในสนามแม่เหล็ก"
       source="ฟิสิกส์ เล่ม 5 กิจกรรม 15.2 หน้า 39–40"
       stage={
-        <>
           <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของลวดตัวนำบนรางระหว่างแม่เหล็กขั้วข้าง แบตเตอรี่ และสวิตช์" ready={scene !== null} failed={failed} hint="ราง A อยู่ใกล้ตัว ราง B อยู่ด้านหลัง">
-            <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-              <SceneButton on={view === "table"} onClick={() => look("table")}>
-                มุมโต๊ะ
-              </SceneButton>
-              <SceneButton on={view === "front"} onClick={() => look("front")}>
-                ดูใกล้ ๆ
-              </SceneButton>
-            </div>
+            <Views options={[["table", "มุมโต๊ะ"], ["front", "ดูใกล้ ๆ"]]} value={view} onPick={look} />
           </SceneFrame>
-          <div className="flex flex-wrap items-center gap-2 rounded-sm border-2 border-slate-200 bg-white p-3">
+      }
+      controls={
+        <>
+        <Pick
+          legend="ทิศของกระแสในลวด (สลับขั้วแบตเตอรี่)"
+          options={[
+            [true, "จาก A ไป B"],
+            [false, "จาก B ไป A"],
+          ]}
+          value={s.aToB}
+          onPick={(aToB) => rig({ aToB })}
+        />
+        <Pick
+          legend="ทิศของสนามแม่เหล็ก (กลับขั้วแม่เหล็ก)"
+          options={[
+            [true, "ชี้ขึ้น"],
+            [false, "ชี้ลง"],
+          ]}
+          value={s.fieldUp}
+          onPick={(fieldUp) => rig({ fieldUp })}
+        />
+            <Row>
             <button type="button" aria-pressed={s.on} onClick={() => setS({ ...s, on: !s.on })} className={chip(s.on)}>
               สวิตช์: {s.on ? "เปิด" : "ปิด"}
             </button>
@@ -81,31 +94,10 @@ export default function WireForceLab() {
                 ))}
               </p>
             )}
-          </div>
+            </Row>
         </>
       }
     >
-      <Panel title="จัดอุปกรณ์">
-        <Pick
-          legend="ทิศของกระแสในลวด (สลับขั้วแบตเตอรี่)"
-          options={[
-            [true, "จาก A ไป B"],
-            [false, "จาก B ไป A"],
-          ]}
-          value={s.aToB}
-          onPick={(aToB) => rig({ aToB })}
-        />
-        <Pick
-          legend="ทิศของสนามแม่เหล็ก (กลับขั้วแม่เหล็ก)"
-          options={[
-            [true, "ชี้ขึ้น"],
-            [false, "ชี้ลง"],
-          ]}
-          value={s.fieldUp}
-          onPick={(fieldUp) => rig({ fieldUp })}
-        />
-      </Panel>
-
       <Panel title="บันทึกผล">
         <p className="text-sm text-slate-600">เปิดสวิตช์ในแต่ละกรณี ผลจะลงตารางเมื่อลวดเคลื่อนไปสุดราง</p>
         <table className="w-full text-sm">

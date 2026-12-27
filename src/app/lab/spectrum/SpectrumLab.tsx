@@ -12,7 +12,7 @@ import {
   type Reading,
   type SourceId,
 } from "@/lib/spectrum";
-import { SceneButton, SceneFrame, chip, useScene } from "../_shared/ui";
+import { LabLayout, Pick, SceneButton, SceneFrame, Views, chip, useScene } from "../_shared/ui";
 import type { SceneState, View } from "./scene";
 
 const START: SceneState = { source: "lamp", power: false, distance: 1, view: "lab", zoom: false, pointer: 0.2, roomLight: true };
@@ -60,9 +60,10 @@ export default function SpectrumLab() {
   }
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
-      {/* ---------------------------------------------------------------- ฉาก */}
-      <div className="space-y-3 lg:sticky lg:top-4">
+    <LabLayout
+      title="สเปกตรัมของแก๊สร้อน"
+      source="ฟิสิกส์ เล่ม 6 กิจกรรม 19.1"
+      stage={
         <SceneFrame
           canvasRef={canvasRef}
           label="ภาพ 3 มิติของชุดทดลองสเปกตรัม ไม้เมตร และเกรตติง"
@@ -72,37 +73,74 @@ export default function SpectrumLab() {
         >
           {/* ขอบมืดเหมือนมองผ่านช่องเกรตติง */}
           {view === "grating" && <div aria-hidden className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 70px 18px oklch(8% 0.01 265 / 0.85)" }} />}
-          <div className="absolute left-2 top-2 flex gap-1.5">
-            <SceneButton
-              on={view === "lab"}
-              onClick={() => {
-                setView("lab");
-                setZoom(false);
-                scene?.recenter();
-              }}
-            >
-              มุมโต๊ะ
-            </SceneButton>
-            <SceneButton on={view === "grating"} onClick={lookThrough}>
-              มองผ่านเกรตติง
-            </SceneButton>
-          </div>
+          <Views
+            options={[
+              ["lab", "มุมโต๊ะ"],
+              ["grating", "มองผ่านเกรตติง"],
+            ]}
+            value={view}
+            onPick={(v: View) => {
+              if (v === "grating") return lookThrough();
+              setView("lab");
+              setZoom(false);
+              scene?.recenter();
+            }}
+          />
           {view === "grating" && (
-            <div className="absolute right-2 top-2">
+            <div className="absolute left-2 top-[112px] sm:top-[104px]">
               <SceneButton on={zoom} onClick={() => setZoom((z) => !z)}>
                 {zoom ? "ซูมออก" : "ซูมที่ตัวชี้"}
               </SceneButton>
             </div>
           )}
         </SceneFrame>
+      }
+      controls={
+        <>
+          <fieldset className="min-w-0 space-y-1.5">
+            <legend className="text-sm text-slate-600">แหล่งกำเนิดแสง</legend>
+            <div className="flex flex-wrap gap-2">
+              {SOURCES.map((s) => (
+                <button key={s.id} type="button" aria-pressed={source === s.id} onClick={() => setSource(s.id)} className={chip(source === s.id)}>
+                  <span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full align-middle" style={{ background: s.glow }} />
+                  {s.short}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
-        {/* ตัวชี้อ่านตำแหน่ง */}
-        <div className="space-y-2 rounded-sm border-2 border-slate-200 bg-white p-3">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={power} onClick={() => setPower((p) => !p)} className={chip(power)}>
+              สวิตช์หลอดไฟ: {power ? "เปิด" : "ปิด"}
+            </button>
+            <button type="button" aria-pressed={!roomLight} onClick={() => setRoomLight((l) => !l)} className={chip(!roomLight)}>
+              ไฟห้อง: {roomLight ? "เปิด" : "ปิด"}
+            </button>
+          </div>
+
+          <div className="w-56 max-w-full">
+            <label htmlFor="lab-d" className="flex items-baseline justify-between text-sm text-slate-600">
+              ระยะเกรตติงถึงไม้เมตร D
+              <span className="font-num tnum text-slate-800">{distance.toFixed(2)} m</span>
+            </label>
+            <input
+              id="lab-d"
+              type="range"
+              min={0.6}
+              max={1.2}
+              step={0.05}
+              value={distance}
+              disabled={hasReadings}
+              onChange={(e) => setDistance(Number(e.target.value))}
+              className="h-8 w-full accent-[var(--trace-cyan)] disabled:opacity-50"
+            />
+          </div>
+          <div className="w-96 max-w-full space-y-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <p className="font-display font-semibold text-slate-800">ตัวชี้บนไม้เมตร</p>
+            <p className="text-sm text-slate-600">ตัวชี้บนไม้เมตร</p>
             <p className="font-num tnum text-sm text-slate-600">
-              ขีด <b className="text-lg text-slate-800">{scaleCm.toFixed(1)}</b> ซม. · ห่างจากหลอด{" "}
-              <b className="text-lg text-slate-800">{Math.abs(pointer * 100).toFixed(1)}</b> ซม. ({side})
+              ขีด <b className="text-slate-800">{scaleCm.toFixed(1)}</b> ซม. · ห่างจากหลอด{" "}
+              <b className="text-slate-800">{Math.abs(pointer * 100).toFixed(1)}</b> ซม. ({side})
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -119,66 +157,23 @@ export default function SpectrumLab() {
             />
             <NudgeButton label="เลื่อนขวา 1 มม." onClick={() => nudge(1)} dir="right" />
           </div>
-        </div>
-      </div>
-
-      {/* ---------------------------------------------------------------- แผงควบคุม */}
-      <div className="space-y-4">
-        <header className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-slate-800">กิจกรรม 19.1 สเปกตรัมของแก๊สร้อน</h1>
-          <p className="text-sm text-slate-600">
-            ห้องทดลองเสมือน ฟิสิกส์ 6 บทที่ 19 ฟิสิกส์อะตอม · ทำตามขั้นตอนในใบกิจกรรมได้เลย
-          </p>
-        </header>
-
-        <section className="space-y-3 rounded-sm border-2 border-slate-200 bg-white p-4">
-          <h2 className="font-display text-lg font-semibold text-slate-800">ชุดทดลอง</h2>
-          <fieldset className="min-w-0 space-y-1.5">
-            <legend className="text-sm font-medium text-slate-700">แหล่งกำเนิดแสง</legend>
-            <div className="flex flex-wrap gap-2">
-              {SOURCES.map((s) => (
-                <button key={s.id} type="button" aria-pressed={source === s.id} onClick={() => setSource(s.id)} className={chip(source === s.id)}>
-                  <span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full align-middle" style={{ background: s.glow }} />
-                  {s.short}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-slate-500">{SOURCES.find((s) => s.id === source)!.name}</p>
-          </fieldset>
-
-          <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={power} onClick={() => setPower((p) => !p)} className={chip(power)}>
-              สวิตช์หลอดไฟ: {power ? "เปิด" : "ปิด"}
-            </button>
-            <button type="button" aria-pressed={!roomLight} onClick={() => setRoomLight((l) => !l)} className={chip(!roomLight)}>
-              ไฟห้อง: {roomLight ? "เปิด" : "ปิด"}
-            </button>
           </div>
-
-          <div className="space-y-1">
-            <label htmlFor="lab-d" className="flex items-baseline justify-between text-sm font-medium text-slate-700">
-              ระยะเกรตติงถึงไม้เมตร D
-              <span className="font-num tnum text-lg text-slate-800">{distance.toFixed(2)} m</span>
-            </label>
-            <input
-              id="lab-d"
-              type="range"
-              min={0.6}
-              max={1.2}
-              step={0.05}
-              value={distance}
-              disabled={hasReadings}
-              onChange={(e) => setDistance(Number(e.target.value))}
-              className="h-11 w-full accent-[var(--trace-cyan)] disabled:opacity-50"
-            />
-            <p className="text-xs text-slate-500">
-              {hasReadings
-                ? "บันทึกผลแล้ว จึงล็อกระยะ D ไว้ — ล้างตารางก่อนถ้าจะเปลี่ยน"
-                : `เกรตติง ${GRATING_LINES_PER_CM.toLocaleString()} เส้น/ซม. · d = 1/N = ${(GRATING_D * 1e6).toFixed(3)} × 10⁻⁶ m`}
-            </p>
-          </div>
-        </section>
-
+          {source === "hydrogen" && power && view === "grating" && (
+            <>
+              <Pick legend="เส้นที่กำลังวัด" options={HYDROGEN_LINES.map((l, i) => [i, l.label] as [number, string])} value={row} onPick={setRow} />
+          <button
+            type="button"
+            disabled={!canRecord}
+            onClick={record}
+            className="min-h-11 rounded-sm bg-[oklch(50%_0.24_345)] px-4 font-display text-sm font-bold text-[oklch(100%_0_0)] hover:bg-[oklch(55%_0.25_345)] disabled:opacity-40"
+          >
+            บันทึกตำแหน่ง {Math.abs(pointer).toFixed(3)} m เป็น {pointer < 0 ? "x₁ (ซ้าย)" : "x₂ (ขวา)"} ของเส้น{HYDROGEN_LINES[row].label}
+          </button>
+            </>
+          )}
+        </>
+      }
+    >
         <section className="space-y-3 rounded-sm border-2 border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-lg font-semibold text-slate-800">ตารางบันทึกผล ไฮโดรเจน</h2>
@@ -195,8 +190,11 @@ export default function SpectrumLab() {
             )}
           </div>
           <p className="text-sm text-slate-600">
-            เลือกแถวสี → กวาดตัวชี้หาเส้นสีนั้นทางซ้าย (เส้นจะสว่างที่สุดเมื่อตัวชี้ทับพอดี) กด &quot;บันทึกตำแหน่ง&quot; แล้วทำซ้ำทางขวา จากนั้นคำนวณ λ = d·x̄/√(D² + x̄²) เอง แล้วพิมพ์คำตอบ
+            {hasReadings
+              ? "บันทึกผลแล้ว จึงล็อกระยะ D ไว้ — ล้างตารางก่อนถ้าจะเปลี่ยน"
+              : `เกรตติง ${GRATING_LINES_PER_CM.toLocaleString()} เส้น/ซม. · d = 1/N = ${(GRATING_D * 1e6).toFixed(3)} × 10⁻⁶ m`}
           </p>
+          <p className="text-sm text-slate-600">คำนวณ λ = d·x̄/√(D² + x̄²) แล้วพิมพ์คำตอบในตาราง</p>
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[420px] text-sm">
@@ -245,31 +243,11 @@ export default function SpectrumLab() {
             </table>
           </div>
 
-          <button
-            type="button"
-            disabled={!canRecord}
-            onClick={record}
-            className="min-h-12 w-full rounded-sm bg-[oklch(50%_0.24_345)] px-4 font-display text-base font-bold text-[oklch(100%_0_0)] hover:bg-[oklch(55%_0.25_345)] disabled:opacity-40"
-          >
-            บันทึกตำแหน่ง {Math.abs(pointer).toFixed(3)} m เป็น {pointer < 0 ? "x₁ (ซ้าย)" : "x₂ (ขวา)"} ของเส้น{HYDROGEN_LINES[row].label}
-          </button>
-          {!canRecord && (
-            <p className="text-xs text-slate-500">
-              {source !== "hydrogen"
-                ? "ตารางนี้ใช้กับหลอดไฮโดรเจน — เลือกแหล่งกำเนิดแสงเป็นไฮโดรเจนก่อน"
-                : !power
-                  ? "เปิดสวิตช์หลอดไฟก่อน"
-                  : view !== "grating"
-                    ? "กด \"มองผ่านเกรตติง\" เพื่อเห็นเส้นสเปกตรัม"
-                    : "เลื่อนตัวชี้ออกจากกึ่งกลางไปที่เส้นสเปกตรัม"}
-            </p>
-          )}
           <p className="text-xs text-slate-500">
             % ความคลาดเคลื่อนเทียบกับค่าทฤษฎีในใบกิจกรรม (410.2, 434.1, 486.1, 656.3 nm) · หลอดไส้และนีออนให้สังเกตลักษณะสเปกตรัมแล้วบันทึกลงใบกิจกรรม
           </p>
         </section>
-      </div>
-    </div>
+    </LabLayout>
   );
 }
 

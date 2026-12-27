@@ -15,7 +15,7 @@ import {
   valueAt,
   type Faces,
 } from "@/lib/decay";
-import { Panel, SceneButton, SceneFrame, chip, field, primary, useScene } from "../_shared/ui";
+import { LabLayout, Panel, SceneFrame, Views, chip, field, primary, useScene } from "../_shared/ui";
 import type { DecayScene, DiceView } from "./scene";
 
 /**
@@ -28,6 +28,8 @@ type Part2 = { rounds: number[][]; reads: (number | null)[] };
 
 const emptySets = (): Set1[] => SET_SIZES.map(() => ({ counts: [], avg: "", ratio: "" }));
 const emptyPart = (): Part2 => ({ rounds: [[START_COUNT]], reads: LEVELS.map(() => null) });
+
+const act = primary.replace("min-h-12 w-full", "min-h-11");
 
 export default function DecayLab() {
   const [tab, setTab] = useState<Tab>("20.1");
@@ -156,8 +158,10 @@ export default function DecayLab() {
   });
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
-      <div className="space-y-3 lg:sticky lg:top-4">
+    <LabLayout
+      title={tab === "20.1" ? "การสลายของนิวเคลียสกัมมันตรังสี" : "ครึ่งชีวิต"}
+      source="ฟิสิกส์ เล่ม 6 กิจกรรม 20.1 และ 20.2 ลูกบาศก์หงายหน้าแต้มสีแปลว่านิวเคลียสสลาย"
+      stage={
         <SceneFrame
           canvasRef={canvasRef}
           label="ภาพ 3 มิติของกล่อง ถาด และลูกบาศก์แต้มสี"
@@ -165,28 +169,76 @@ export default function DecayLab() {
           failed={failed}
           hint="ลากเพื่อหมุนดู · ถ่างนิ้วหรือหมุนล้อเมาส์เพื่อซูม"
         >
-          <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-            <SceneButton on={view === "side"} onClick={() => look("side")}>
-              มุมโต๊ะ
-            </SceneButton>
-            <SceneButton on={view === "top"} onClick={() => look("top")}>
-              มองจากด้านบน
-            </SceneButton>
-          </div>
+          <Views options={[["side", "มุมโต๊ะ"], ["top", "มองจากด้านบน"]]} value={view} onPick={look} />
         </SceneFrame>
-
-        {/* ปุ่มหลักอยู่ติดภาพ กดทอดซ้ำได้โดยไม่ต้องเลื่อนจอ */}
-        <div className="space-y-3 rounded-sm border-2 border-slate-200 bg-white p-3" aria-live="polite">
+      }
+      controls={
+        <>
+          <div className="flex gap-2">
+            {(["20.1", "20.2"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={tab === t}
+                disabled={busy}
+                onClick={() => {
+                  setTab(t);
+                  lay(t, setIdx, faces);
+                }}
+                className={chip(tab === t)}
+              >
+                กิจกรรม {t}
+              </button>
+            ))}
+          </div>
+          {tab === "20.1" ? (
+              <div className="flex flex-wrap gap-2">
+                {SET_SIZES.map((n, i) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={setIdx === i}
+                    disabled={busy}
+                    onClick={() => {
+                      setSetIdx(i);
+                      lay("20.1", i, 1);
+                    }}
+                    className={chip(setIdx === i)}
+                  >
+                    {n} ลูก ({sets[i].counts.length}/{THROWS})
+                  </button>
+                ))}
+              </div>
+          ) : (
+              <div className="flex flex-wrap gap-2">
+                {([1, 2] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={faces === f}
+                    disabled={busy}
+                    onClick={() => {
+                      setFaces(f);
+                      lay("20.2", setIdx, f);
+                    }}
+                    className={chip(faces === f)}
+                  >
+                    ตอนที่ {f}: แต้มสี {f} หน้า
+                  </button>
+                ))}
+              </div>
+          )}
+          <div aria-live="polite" className="flex max-w-full flex-wrap items-center gap-2">
           {tab === "20.1" ? (
             pending === null ? (
               <>
-                <button type="button" onClick={throwSet} disabled={!scene || busy || full} className={primary}>
+                <button type="button" onClick={throwSet} disabled={!scene || busy || full} className={act}>
                   {full ? `ทอด ${SET_SIZES[setIdx]} ลูกครบ ${THROWS} ครั้งแล้ว` : `ทอด ${SET_SIZES[setIdx]} ลูก ครั้งที่ ${cur.counts.length + 1}`}
                 </button>
                 {full && <p className="text-sm text-slate-600">คำนวณค่าเฉลี่ยและอัตราส่วนในตาราง แล้วเลือกจำนวนลูกบาศก์ชุดต่อไป</p>}
               </>
             ) : (
-              <form onSubmit={submitCount} className="space-y-2">
+              <form onSubmit={submitCount} className="max-w-md space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor="count" className="min-w-0 flex-1 text-sm font-medium text-slate-700">
                     นับลูกที่หงายหน้าสีแดงได้กี่ลูก
@@ -207,7 +259,7 @@ export default function DecayLab() {
           ) : allDone ? (
             <p className="text-sm text-slate-600">ทอดครบ {ROUNDS} รอบแล้ว อ่านค่าจากกราฟได้เลย</p>
           ) : roundDone ? (
-            <button type="button" onClick={nextRound} disabled={busy} className={primary}>
+            <button type="button" onClick={nextRound} disabled={busy} className={act}>
               เริ่มรอบที่ {roundNo + 1} ด้วย {START_COUNT} ลูก
             </button>
           ) : (
@@ -221,70 +273,27 @@ export default function DecayLab() {
                 </span>
               </p>
               {shown === null ? (
-                <button type="button" onClick={throwRound} disabled={!scene || busy} className={primary}>
+                <button type="button" onClick={throwRound} disabled={!scene || busy} className={act}>
                   ทอด {left} ลูก
                 </button>
               ) : (
-                <button type="button" onClick={takeOut} disabled={busy} className={primary}>
+                <button type="button" onClick={takeOut} disabled={busy} className={act}>
                   หงายหน้าสี {shown} ลูก คัดออก
                 </button>
               )}
-              <button type="button" onClick={autoRound} disabled={!scene || busy} className={`${chip(false)} w-full`}>
+              <button type="button" onClick={autoRound} disabled={!scene || busy} className={chip(false)}>
                 ทอดต่อเนื่องจนจบรอบ
               </button>
             </>
           )}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <header className="space-y-2">
-          <div className="flex gap-2">
-            {(["20.1", "20.2"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={tab === t}
-                disabled={busy}
-                onClick={() => {
-                  setTab(t);
-                  lay(t, setIdx, faces);
-                }}
-                className={chip(tab === t)}
-              >
-                กิจกรรม {t}
-              </button>
-            ))}
           </div>
-          <h1 className="font-display text-2xl font-bold text-slate-800">
-            {tab === "20.1" ? "กิจกรรม 20.1 สถานการณ์จำลองการสลายของนิวเคลียสกัมมันตรังสี" : "กิจกรรม 20.2 สถานการณ์จำลองครึ่งชีวิต"}
-          </h1>
-          <p className="text-sm text-slate-600">
-            ฟิสิกส์ 6 บทที่ 20 · ลูกบาศก์ 1 ลูกแทนนิวเคลียส 1 นิวเคลียส หงายหน้าแต้มสีแปลว่าสลาย
-          </p>
-        </header>
-
+        </>
+      }
+    >
         {tab === "20.1" ? (
           <>
             <Panel title="ตารางบันทึกผล">
               <p className="text-sm text-slate-600">ทอดชุดละ {THROWS} ครั้ง แล้วคำนวณค่าเฉลี่ย และหารด้วยจำนวนลูกบาศก์ (ตอบทศนิยม 2–3 ตำแหน่ง)</p>
-              <div className="flex flex-wrap gap-2">
-                {SET_SIZES.map((n, i) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={setIdx === i}
-                    disabled={busy}
-                    onClick={() => {
-                      setSetIdx(i);
-                      lay("20.1", i, 1);
-                    }}
-                    className={chip(setIdx === i)}
-                  >
-                    {n} ลูก ({sets[i].counts.length}/{THROWS})
-                  </button>
-                ))}
-              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -350,23 +359,6 @@ export default function DecayLab() {
         ) : (
           <>
             <Panel title="ตารางบันทึกผล">
-              <div className="flex flex-wrap gap-2">
-                {([1, 2] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={faces === f}
-                    disabled={busy}
-                    onClick={() => {
-                      setFaces(f);
-                      lay("20.2", setIdx, f);
-                    }}
-                    className={chip(faces === f)}
-                  >
-                    ตอนที่ {f}: แต้มสี {f} หน้า
-                  </button>
-                ))}
-              </div>
               <RoundTable rounds={part.rounds} complete={allDone} />
             </Panel>
             {allDone && (
@@ -382,8 +374,7 @@ export default function DecayLab() {
             <HalfLifeSummary parts={parts} />
           </>
         )}
-      </div>
-    </div>
+    </LabLayout>
   );
 }
 
