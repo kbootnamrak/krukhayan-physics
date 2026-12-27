@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Choice, LabLayout, Panel, Pick, SceneButton, SceneFrame, chip, useScene } from "../_shared/ui";
+import { Choice, LabLayout, Panel, Pick, SceneFrame, Views, chip, useScene } from "../_shared/ui";
 import type { GenState, GenView } from "./scene";
 
 const START: GenState = { ring: "slip", rev: 0 };
@@ -49,46 +49,12 @@ export default function GeneratorLab() {
       title="เครื่องกำเนิดไฟฟ้า"
       source="ฟิสิกส์ เล่ม 5 กิจกรรม 15.4 หน้า 69–70"
       stage={
-        <>
           <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของชุดเครื่องกำเนิดไฟฟ้าอย่างง่ายกับแกลแวนอมิเตอร์" ready={scene !== null} failed={failed} hint="ลากเพื่อหมุนดูรอบโต๊ะ">
-            <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-              <SceneButton on={view === "table"} onClick={() => look("table")}>
-                มุมโต๊ะ
-              </SceneButton>
-              <SceneButton on={view === "rings"} onClick={() => look("rings")}>
-                ดูแปรงและวงแหวน
-              </SceneButton>
-            </div>
+            <Views options={[["table", "มุมโต๊ะ"], ["rings", "ดูแปรงและวงแหวน"]]} value={view} onPick={look} />
           </SceneFrame>
-          <div className="space-y-3 rounded-sm border-2 border-slate-200 bg-white p-3">
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-700">กระแสที่แกลแวนอมิเตอร์อ่านได้ เทียบกับเวลา ({SPAN} วินาทีล่าสุด)</p>
-              <canvas ref={plot} width={900} height={210} role="img" aria-label="กราฟกระแสกับเวลา" className="h-28 w-full" />
-            </div>
-            <fieldset className="min-w-0 space-y-1.5">
-              <legend className="text-sm font-medium text-slate-700">หมุนเครื่องกำเนิดไฟฟ้า</legend>
-              <div className="flex flex-wrap gap-2">
-                {SPEEDS.map(([v, label]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    aria-pressed={speed === v}
-                    onClick={() => {
-                      setSpeed(v);
-                      note(ring, v, clockwise);
-                    }}
-                    className={chip(speed === v)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          </div>
-        </>
       }
-    >
-      <Panel title="จัดอุปกรณ์">
+      controls={
+        <>
         <Pick
           legend="ตำแหน่งแปรงสัมผัส"
           options={[
@@ -113,11 +79,34 @@ export default function GeneratorLab() {
             note(ring, speed, cw);
           }}
         />
-        <p className="text-sm text-slate-600">หมุนให้ครบทั้งวงแหวนสองแบบและสองทิศ สังเกตเข็มและเส้นกราฟ (ทำแล้ว {tried.length} จาก 4)</p>
-      </Panel>
-
+            <div className="w-96 max-w-full space-y-1">
+              <p className="text-sm text-slate-600">กระแสที่แกลแวนอมิเตอร์ ({SPAN} วินาทีล่าสุด)</p>
+              <canvas ref={plot} width={900} height={210} role="img" aria-label="กราฟกระแสกับเวลา" className="h-16 w-full" />
+            </div>
+            <fieldset className="min-w-0 space-y-1">
+              <legend className="text-sm text-slate-600">หมุนเครื่องกำเนิดไฟฟ้า</legend>
+              <div className="flex flex-wrap gap-2">
+                {SPEEDS.map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={speed === v}
+                    onClick={() => {
+                      setSpeed(v);
+                      note(ring, v, clockwise);
+                    }}
+                    className={chip(speed === v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+        </>
+      }
+    >
       <Panel title="คำถามท้ายกิจกรรม">
-        {!ready && <p className="text-sm text-slate-600">ตอบได้เมื่อทดลองครบทั้ง 4 แบบ</p>}
+        {!ready && <p className="text-sm text-slate-600">ตอบได้เมื่อหมุนครบทั้งวงแหวนสองแบบและสองทิศ (ทำแล้ว {tried.length} จาก 4)</p>}
         {ask("แปรงแตะวงแหวนแยก เข็มของแกลแวนอมิเตอร์เบนอย่างไร", "กลับไปมาสองข้าง", ["กลับไปมาสองข้าง", "ข้างเดียวตลอด"], "ถูกต้อง กระแสกลับทิศทุกครึ่งรอบ จึงเป็นไฟฟ้ากระแสสลับ", "เลือกวงแหวนแยก หมุนช้า ๆ แล้วดูเข็ม")}
         {ask("แปรงแตะวงแหวนผ่าซีก ได้ไฟฟ้าแบบใด", "กระแสตรง", ["กระแสตรง", "กระแสสลับ"], "ถูกต้อง วงแหวนผ่าซีกสลับแปรงทุกครึ่งรอบ กระแสในวงจรภายนอกจึงมีทิศเดียว แม้ขนาดจะขึ้นลง", "เลือกวงแหวนผ่าซีกแล้วดูว่าเส้นกราฟข้ามศูนย์ไปอีกข้างหรือไม่")}
         {ask("แปรงแตะวงแหวนผ่าซีก แล้วหมุนกลับทิศ เข็มเป็นอย่างไร", "เบนไปอีกข้าง", ["เบนไปอีกข้าง", "เบนข้างเดิม"], "ถูกต้อง กลับทิศการหมุน กระแสตรงที่ได้ก็กลับทิศ", "หมุนตามเข็มแล้วเปลี่ยนเป็นทวนเข็ม ดูว่าเส้นกราฟอยู่ข้างใดของศูนย์")}

@@ -1,6 +1,6 @@
-"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ ม.6 (กิจกรรม 15.1–15.4, 18.1, 19.1, 20.1, 20.2 และแลปเสริมโฟโตอิเล็กทริก)
+"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ ม.6 (กิจกรรม 15.1–15.4, 17.1–17.6, 18.1, 19.1, 20.1, 20.2 และแลปเสริมโฟโตอิเล็กทริก)
 
-สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|photo|dice|magnet ...]
+สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|photo|dice|magnet|matter ...]
 หน่วยเมตร · ผิวโต๊ะคือ z = 0 · ด้านหน้าอุปกรณ์หันไปทาง -Y (three.js: +Z)
 """
 import bpy, math, sys, os
@@ -641,5 +641,142 @@ def magnet():
     export("magnet.glb")
 
 
-for name in ARGS[1:] or ("polarizer", "spectrum", "photo", "dice", "magnet"):
-    {"polarizer": polarizer, "spectrum": spectrum, "photo": photo, "dice": dice, "magnet": magnet}[name]()
+# ------------------------------------------------------------------ กิจกรรม 17.1–17.6
+def matter():
+    reset()
+    steel = mat("steel", (0.62, 0.65, 0.7), 0.28, 1)
+    black = mat("black", (0.018, 0.02, 0.028), 0.42)
+    white = mat("print", (0.9, 0.92, 0.95), 0.6)
+    red = mat("red", (0.6, 0.02, 0.03), 0.35)
+    brass = mat("brass", (0.75, 0.5, 0.16), 0.25, 1)
+    copper = mat("copper", (0.80, 0.33, 0.14), 0.28, 1)
+    rail = mat("rail", (0.23, 0.085, 0.035), 0.5)
+    ply = mat("ply", (0.50, 0.31, 0.15), 0.6)
+    cloth = mat("cloth", (0.66, 0.58, 0.43), 0.95)
+    twine = mat("twine", (0.42, 0.30, 0.17), 0.9)
+    yellow = mat("board", (0.80, 0.56, 0.08), 0.5)
+    alu = mat("aluminium", (0.80, 0.81, 0.83), 0.35, 1)
+    iron = mat("iron", (0.30, 0.31, 0.33), 0.38, 1)
+    stone = mat("stone", (0.27, 0.25, 0.23), 0.9)
+    grey = mat("casing", (0.72, 0.74, 0.77), 0.45)
+
+    # 17.1 รางไม้ · จุดกำเนิดคือขอบท่อนไม้ที่หนีบสาย · สายสูง 0.062 · แกนรอกที่ x = 0.745 สูง 0.042
+    parts = [box((0.80, 0.018, 0.034), (0.34, y, 0.017), rail, 0.002) for y in (-0.052, 0.052)]
+    parts += [box((0.018, 0.090, 0.026), (x, 0, 0.013), rail, 0.002) for x in (-0.045, 0.30, 0.66)]
+    parts += [box((0.62, 0.050, 0.008), (0.31, 0, 0.052), ply, 0.001), *[box((0.02, 0.086, 0.022), (x, 0, 0.037), ply, 0.001) for x in (0.06, 0.56)]]
+    parts += [box((0.034, 0.122, 0.028), (-0.017, 0, 0.048), rail, 0.002), box((0.030, 0.050, 0.010), (-0.017, 0, 0.0675), rail, 0.002)]
+    for y in (-0.018, 0.018):
+        parts += [cyl(0.004, 0.012, (-0.017, y, 0.078), steel, v=20), box((0.022, 0.003, 0.008), (-0.017, y, 0.086), steel, 0.001)]
+    parts += [box((0.034, 0.008, 0.050), (0.742, y, 0.036), rail, 0.002) for y in (-0.0395, 0.0395)]
+    parts += [box((0.018, 0.010, 0.026), (0.716, y, 0.017), rail, 0.001) for y in (-0.042, 0.042)]
+    parts.append(cyl(0.0025, 0.090, (0.745, 0, 0.042), steel, "Y", v=20))
+    join("Track", parts)
+    wheel = lathe([(0.003, -0.006), (0.021, -0.006), (0.021, -0.004), (0.0195, 0), (0.021, 0.004), (0.021, 0.006), (0.003, 0.006)], black, 64)
+    wheel.rotation_euler = (math.pi / 2, 0, 0)
+    dots = []
+    for i in range(5):
+        a = math.radians(72 * i)
+        dots.append(cyl(0.0032, 0.0126, (0.0125 * math.cos(a), 0, 0.0125 * math.sin(a)), steel, "Y", v=20))
+    join("Pulley", [wheel, *dots])
+    # ห่วงเหล็กปลายสาย · จุดกำเนิดที่ปมสาย
+    ring = [(0.022 * math.sin(2 * math.pi * i / 16), 0, -0.022 + 0.022 * math.cos(2 * math.pi * i / 16)) for i in range(17)]
+    join("LoadRing", [wire(ring, 0.0016, steel)])
+    # ถุงทราย · จุดกำเนิดที่ห่วงเชือกด้านบน
+    prof = [(0.001, -0.128), (0.020, -0.127), (0.034, -0.120), (0.041, -0.104), (0.041, -0.086), (0.034, -0.068), (0.022, -0.054), (0.0105, -0.046), (0.0095, -0.042), (0.014, -0.036), (0.018, -0.030)]
+    bag = lathe(prof, cloth, 40)
+    for v in bag.data.vertices:
+        a = math.atan2(v.co.y, v.co.x)
+        k = 1 + 0.045 * math.sin(5 * a + v.co.z * 60) + 0.03 * math.sin(9 * a) * (1 if v.co.z > -0.06 else 0.3) + (0.12 * math.sin(7 * a) if v.co.z > -0.039 else 0)
+        v.co.x *= k
+        v.co.y *= k
+    join("SandBag", [bag, tube(0.0118, 0.0085, 0.005, (0, 0, -0.044), twine, "Z", 0.001, 32), wire([(0.009, 0, -0.044), (0.006, 0, -0.015), (0, 0, 0), (-0.006, 0, -0.015), (-0.009, 0, -0.044)], 0.0011, twine)])
+
+    # 17.2 ห่วงลวดมีด้ามบิดเกลียว · จุดกำเนิดกลางวง
+    R = 0.04
+    hoop = [(R * math.cos(2 * math.pi * i / 24), R * math.sin(2 * math.pi * i / 24), 0) for i in range(25)]
+    parts = [wire(hoop, 0.0011, copper)]
+    for ph in (0, math.pi):
+        parts.append(wire([(R + 0.001 + 0.0032 * i, 0.0011 * math.cos(ph + i * 1.4), 0.0011 * math.sin(ph + i * 1.4)) for i in range(30)], 0.0010, copper))
+    join("Hoop", parts)
+    join("Pin", [cyl(0.0, 0.045, (0, 0, 0.0225), steel, r2=0.0009, v=16), cyl(0.0045, 0.060, (0, 0, 0.074), red, bevel=0.0015, v=24)])
+
+    # ขาตั้ง (17.2 17.5 17.6) · เสาอยู่ที่จุดกำเนิด ฐานยื่นไปทาง +x
+    join("Stand", [box((0.150, 0.110, 0.014), (0.045, 0, 0.007), black, 0.004), cyl(0.0055, 0.56, (0, 0, 0.294), steel, bevel=0.001, v=28), cyl(0.010, 0.010, (0, 0, 0.018), steel, bevel=0.001, v=28)])
+    # แขนจับ ยาว 0.13 · จุดกำเนิดที่เสา
+    join("Arm", [box((0.026, 0.024, 0.022), (0, 0, 0), black, 0.003), cyl(0.0035, 0.018, (0, -0.020, 0), steel, "Y", v=20), box((0.004, 0.004, 0.020), (0, -0.030, 0), steel, 0.001),
+                 cyl(0.004, 0.118, (0.071, 0, 0), steel, "X", v=24), box((0.012, 0.012, 0.012), (0.130, 0, 0), black, 0.002)])
+
+    # 17.3 เสาคาน · จุดหมุนสูง 0.185 คานยาวข้างละ 0.16
+    join("BeamPost", [box((0.120, 0.090, 0.012), (0, 0, 0.006), rail, 0.003), cyl(0.0065, 0.170, (0, 0.010, 0.092), steel, bevel=0.001, v=28),
+                      box((0.012, 0.004, 0.026), (0, -0.0075, 0.181), brass, 0.001), box((0.012, 0.004, 0.026), (0, 0.0075, 0.181), brass, 0.001), box((0.012, 0.018, 0.006), (0, 0, 0.170), brass, 0.001)])
+    parts = [box((0.324, 0.005, 0.009), (0, 0, 0), alu, 0.001), cyl(0.0022, 0.022, (0, 0, 0), steel, "Y", v=20), box((0.0022, 0.0022, 0.050), (0, -0.004, -0.028), red, 0.0004, 1)]
+    for i in range(-15, 16):
+        if i:
+            parts.append(box((0.0006, 0.0004, 0.0055 if i % 5 == 0 else 0.0032), (i * 0.01, -0.0026, 0.0015), black, 0, 1))
+    parts += [text(str(abs(i)), 0.005, (i * 0.01 + 0.0042, -0.0026, -0.0018), black) for i in (-10, -5, 5, 10)]
+    join("Beam", parts)
+    # จานแขวนมวล · จุดกำเนิดที่คาน
+    parts = [wire([(0, 0, 0), (0, 0, -0.030)], 0.0006, steel), cyl(0.017, 0.0016, (0, 0, -0.085), brass, bevel=0.0004, v=48), tube(0.017, 0.0162, 0.004, (0, 0, -0.083), brass, "Z", 0.0002, 48)]
+    for i in range(3):
+        a = 2 * math.pi * i / 3 + 0.5
+        parts.append(wire([(0, 0, -0.030), (0.0165 * math.cos(a), 0.0165 * math.sin(a), -0.083)], 0.0004, steel))
+    join("Pan", parts)
+    # ห่วงวัดความตึงผิว · จุดกำเนิดกลางขอบล่างของห่วง
+    parts = [tube(0.0204, 0.0196, 0.0045, (0, 0, 0.00225), steel, "Z", 0.0001, 72)]
+    for i in range(3):
+        a = 2 * math.pi * i / 3 + 0.3
+        parts.append(wire([(0.020 * math.cos(a), 0.020 * math.sin(a), 0.004), (0, 0, 0.045)], 0.0003, steel))
+    join("TestRing", parts)
+    join("Mass", [cyl(0.0055, 0.0045, (0, 0, 0.00225), brass, bevel=0.0006, v=28), cyl(0.0018, 0.0025, (0, 0, 0.0055), brass, bevel=0.0005, v=16)])
+
+    # 17.4 17.5 ฐานกระบอกตวง
+    join("CylBase", [cyl(0.046, 0.012, (0, 0, 0.006), black, bevel=0.003, v=6), cyl(0.0285, 0.010, (0, 0, 0.016), black, bevel=0.002, v=48)])
+
+    # 17.5 แผ่นตั้งแมนอมิเตอร์ · หน้าแผ่นอยู่ที่ y = 0 หลอดอยู่ด้านหน้า 0.007
+    parts = [box((0.130, 0.110, 0.016), (0, 0.004, 0.008), rail, 0.003), box((0.110, 0.012, 0.370), (0, 0.006, 0.201), yellow, 0.002)]
+    for x in (-0.03, 0.03):
+        for z in (0.075, 0.345):
+            parts += [box((0.018, 0.004, 0.007), (x, -0.0125, z), black, 0.001), *[box((0.003, 0.013, 0.007), (x + d, -0.0065, z), black, 0.0005, 1) for d in (-0.0078, 0.0078)]]
+    join("ManoBoard", parts)
+
+    # 17.6 เครื่องชั่งสปริง 0–5 N · จุดกำเนิดที่ห่วงบน · หน้าปัดหันเข้าหาผู้เรียน
+    green = mat("casingGreen", (0.02, 0.30, 0.10), 0.4)
+    body = box((0.034, 0.014, 0.150), (0, 0, -0.100), green, 0.003)
+    cut(body, box((0.006, 0.05, 0.112), (0, 0, -0.100), green, 0))
+    parts = [body, box((0.012, 0.0015, 0.116), (0, 0.004, -0.100), white, 0), cyl(0.0035, 0.010, (0, 0, -0.022), steel, v=20),
+             wire([(0, 0, -0.018), (0.006, 0, -0.012), (0.006, 0, -0.004), (0, 0, 0), (-0.006, 0, -0.004), (-0.006, 0, -0.012), (0, 0, -0.018)], 0.0011, steel)]
+    join("SpringScale", parts)
+    # ก้านที่ยืดออก · จุดกำเนิดที่เข็มชี้ · ตะขอล่างอยู่ต่ำกว่าเข็ม 0.155
+    join("SpringRod", [box((0.030, 0.0012, 0.0011), (0, -0.0085, 0), red, 0, 1), box((0.0045, 0.009, 0.004), (0, -0.0035, 0), red, 0.0003, 1), cyl(0.0014, 0.138, (0, 0, -0.069), steel, v=16),
+                       wire([(0, 0, -0.137), (0.0055, 0, -0.143), (0.0055, 0, -0.151), (0, 0, -0.156), (-0.0055, 0, -0.152)], 0.0011, steel)])
+    # วัตถุ 3 ชิ้น · จุดกำเนิดที่ผิวบนของก้อน
+    loop = lambda: [wire([(0, 0, -0.001), (0, 0, 0.010), (0.004, 0, 0.016), (0, 0, 0.021), (-0.004, 0, 0.016), (0, 0, 0.010)], 0.0009, steel)]
+    for name, m in (("BobAluminium", alu), ("BobSteel", iron)):
+        join(name, [cyl(0.018, 0.05895, (0, 0, -0.029475), m, bevel=0.0012, v=64), *loop()])
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1)
+    rock = bpy.context.object
+    for v in rock.data.vertices:
+        c = v.co
+        k = 1 + 0.10 * math.sin(3.1 * c.x + 1.7 * c.z + 0.6) + 0.08 * math.sin(4.3 * c.y - 2.2 * c.x) + 0.035 * math.sin(11 * c.z + 7 * c.x) + 0.02 * math.sin(17 * c.y + 5 * c.z)
+        v.co = (c.x * k * 1.0, c.y * k * 0.86, c.z * k * 1.12)
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(rock.data)
+    f = (90e-6 / bm.calc_volume()) ** (1 / 3)
+    bm.free()
+    for v in rock.data.vertices:
+        v.co *= f
+    zmax = max(v.co.z for v in rock.data.vertices)
+    for v in rock.data.vertices:
+        v.co.z -= zmax
+    print("LAB rock height", max(v.co.z for v in rock.data.vertices) - min(v.co.z for v in rock.data.vertices), "r", max(math.hypot(v.co.x, v.co.y) for v in rock.data.vertices))
+    finish(rock, stone)
+    join("BobStone", [rock, *loop()])
+    # เครื่องชั่งดิจิทัล · จานบนสูง 0.038 · จอเว้นให้ฝั่งเว็บวาดตัวเลข
+    join("Scale", [box((0.150, 0.170, 0.026), (0, 0, 0.015), grey, 0.005), cyl(0.012, 0.010, (0, 0.012, 0.031), black, v=32), cyl(0.056, 0.003, (0, 0.012, 0.0365), steel, bevel=0.0008, v=72),
+                   box((0.070, 0.002, 0.016), (-0.020, -0.0855, 0.015), black, 0.0006, 1), cyl(0.006, 0.003, (0.045, -0.0855, 0.015), red, "Y", 0.0008, 24)])
+    export("matter.glb")
+
+
+for name in ARGS[1:] or ("polarizer", "spectrum", "photo", "dice", "magnet", "matter"):
+    {"polarizer": polarizer, "spectrum": spectrum, "photo": photo, "dice": dice, "magnet": magnet, "matter": matter}[name]()

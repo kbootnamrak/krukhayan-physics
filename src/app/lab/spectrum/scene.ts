@@ -296,7 +296,7 @@ export async function createSpectrumScene(canvas: HTMLCanvasElement, initial: Sc
   controls.maxDistance = 2.2;
 
   function setFov() {
-    camera.fov = Math.min(110, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov) / 2) / camera.aspect)));
+    camera.fov = Math.min(110, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov) / 2) / (state.view === "grating" ? camera.aspect : Math.min(camera.aspect, 1.36)))));
     camera.updateProjectionMatrix();
   }
 

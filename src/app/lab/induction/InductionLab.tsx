@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Pole } from "@/lib/magnetism";
-import { Choice, LabLayout, Panel, Pick, SceneButton, SceneFrame, chip, useScene } from "../_shared/ui";
+import { Choice, LabLayout, Panel, Pick, SceneFrame, Readout, Views, chip, useScene } from "../_shared/ui";
 import type { Run } from "./scene";
 
 const INSIDE = 0.035;
@@ -45,21 +45,28 @@ export default function InductionLab() {
       title="กระแสไฟฟ้าเหนี่ยวนำ"
       source="ฟิสิกส์ เล่ม 5 กิจกรรม 15.3 หน้า 62–63"
       stage={
-        <>
           <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของแท่งแม่เหล็ก ขดลวดทองแดง และแกลแวนอมิเตอร์" ready={scene !== null} failed={failed} hint="ลากเพื่อหมุนดูรอบโต๊ะ">
-            <div className="absolute left-2 top-2">
-              <SceneButton on={false} onClick={() => scene?.recenter()}>
-                กลับมุมเดิม
-              </SceneButton>
-            </div>
+            <Views options={[["home", "กลับมุมเดิม"]]} value="home" onPick={() => scene?.recenter()} />
           </SceneFrame>
-          <div className="space-y-3 rounded-sm border-2 border-slate-200 bg-white p-3">
-            <p className="text-sm text-slate-600">
-              เข็มแกลแวนอมิเตอร์{" "}
-              <b className="font-num tnum text-xl text-slate-800">
-                {side(div)} {Math.abs(div) >= 0.15 && `${Math.abs(div).toFixed(1)} ช่อง`}
-              </b>
-            </p>
+      }
+      controls={
+        <>
+        <Pick
+          legend="ขั้วแม่เหล็กที่หันเข้าหาขดลวด"
+          options={[
+            ["N", "ขั้วเหนือ (N)"],
+            ["S", "ขั้วใต้ (S)"],
+          ]}
+          value={pole}
+          onPick={(p: Pole) => {
+            if (busy) return;
+            setPole(p);
+            scene?.setPole(p);
+          }}
+        />
+            <Readout label="เข็มแกลแวนอมิเตอร์">
+              {side(div)} {Math.abs(div) >= 0.15 && `${Math.abs(div).toFixed(1)} ช่อง`}
+            </Readout>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy || !scene} onClick={() => go(false)} className={chip(false)}>
                 เคลื่อน{out ? "เข้า" : "ออก"}ช้า ๆ
@@ -68,7 +75,7 @@ export default function InductionLab() {
                 เคลื่อน{out ? "เข้า" : "ออก"}เร็ว
               </button>
             </div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block w-72 max-w-full text-sm text-slate-600">
               หรือเลื่อนแม่เหล็กเอง (ซ้าย = เข้าไปในขดลวด)
               <input
                 type="range"
@@ -84,27 +91,9 @@ export default function InductionLab() {
                 className="h-11 w-full accent-[var(--trace-cyan)]"
               />
             </label>
-          </div>
         </>
       }
     >
-      <Panel title="จัดอุปกรณ์">
-        <Pick
-          legend="ขั้วแม่เหล็กที่หันเข้าหาขดลวด"
-          options={[
-            ["N", "ขั้วเหนือ (N)"],
-            ["S", "ขั้วใต้ (S)"],
-          ]}
-          value={pole}
-          onPick={(p: Pole) => {
-            if (busy) return;
-            setPole(p);
-            scene?.setPole(p);
-          }}
-        />
-        <p className="text-sm text-slate-600">เริ่มจากวางแม่เหล็กนิ่ง ๆ ในขดลวดแล้วดูเข็ม จากนั้นเคลื่อนออกและเข้า ทั้งช้าและเร็ว</p>
-      </Panel>
-
       <Panel title="บันทึกผล">
         {runs.length === 0 ? (
           <p className="text-sm text-slate-600">กดปุ่มเคลื่อนแม่เหล็ก ผลจะลงตารางให้เมื่อเข็มหยุดนิ่ง</p>

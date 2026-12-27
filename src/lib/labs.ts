@@ -14,6 +14,12 @@ export const LAB_BOOKS: LabBook[] = [
       { href: "/lab/wire-force", act: "กิจกรรม 15.2", title: "แรงกระทำต่อลวดตัวนำในสนามแม่เหล็ก", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "กลับทิศกระแสและขั้วแม่เหล็ก แล้วดูทิศที่ลวดเคลื่อน", image: "/labs/thumb-wire-force.jpg" },
       { href: "/lab/induction", act: "กิจกรรม 15.3", title: "กระแสไฟฟ้าเหนี่ยวนำ", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "เคลื่อนแม่เหล็กเข้าออกขดลวด แล้วอ่านแกลแวนอมิเตอร์", image: "/labs/thumb-induction.jpg" },
       { href: "/lab/generator", act: "กิจกรรม 15.4", title: "เครื่องกำเนิดไฟฟ้า", chapter: "บทที่ 15 แม่เหล็กและไฟฟ้า", note: "เทียบวงแหวนแยกกับวงแหวนผ่าซีก ได้ไฟฟ้าต่างกันอย่างไร", image: "/labs/thumb-generator.jpg" },
+      { href: "/lab/stress", act: "กิจกรรม 17.1", title: "ความเค้นและความเครียดตามยาว", chapter: "บทที่ 17 ของแข็งและของไหล", note: "แขวนถุงทรายดึงสายกีตาร์ อ่านระยะยืด แล้วหามอดุลัสของยังจากกราฟ", image: "/labs/thumb-stress.jpg" },
+      { href: "/lab/surface-film", act: "กิจกรรม 17.2", title: "แรงดึงผิวของของเหลว", chapter: "บทที่ 17 ของแข็งและของไหล", note: "เจาะฟิล์มน้ำสบู่ในห่วงด้าย แล้วสังเกตรูปร่างของห่วง", image: "/labs/thumb-surface-film.jpg" },
+      { href: "/lab/surface-tension", act: "กิจกรรม 17.3", title: "ความตึงผิวของของเหลว", chapter: "บทที่ 17 ของแข็งและของไหล", note: "เพิ่มมวลทีละน้อยจนห่วงหลุดจากผิวของเหลว แล้วคำนวณความตึงผิว", image: "/labs/thumb-surface-tension.jpg" },
+      { href: "/lab/viscosity", act: "กิจกรรม 17.4", title: "ความหนืดของของเหลว", chapter: "บทที่ 17 ของแข็งและของไหล", note: "ปล่อยลูกเหล็กในของเหลวห้าชนิด แล้วเทียบอัตราเร็วและเวลา", image: "/labs/thumb-viscosity.jpg" },
+      { href: "/lab/liquid-pressure", act: "กิจกรรม 17.5", title: "ความดันในของเหลว", chapter: "บทที่ 17 ของแข็งและของไหล", note: "จุ่มหลอดแก้วลงในของเหลว อ่านแมนอมิเตอร์ แล้วเขียนกราฟความดัน", image: "/labs/thumb-liquid-pressure.jpg" },
+      { href: "/lab/buoyancy", act: "กิจกรรม 17.6", title: "แรงพยุง", chapter: "บทที่ 17 ของแข็งและของไหล", note: "ชั่งวัตถุในอากาศและในของเหลว แล้วเทียบกับน้ำหนักของเหลวที่ล้นออกมา", image: "/labs/thumb-buoyancy.jpg" },
     ],
   },
   {

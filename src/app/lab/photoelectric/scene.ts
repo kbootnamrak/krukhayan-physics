@@ -211,7 +211,7 @@ export async function createPhotoScene(canvas: HTMLCanvasElement, initial: Photo
     controls.maxDistance = tube ? 0.6 : 1.5;
     goal.pos.set(...((tube ? [0.0, 0.215, 0.25] : [0.13, 0.46, 0.9]) as [number, number, number]));
     goal.look.set(...((tube ? [0.104, 0.146, 0] : [0.03, 0.1, 0.02]) as [number, number, number]));
-    camera.fov = Math.min(75, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov) / 2) / camera.aspect)));
+    camera.fov = Math.min(75, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov) / 2) / Math.min(camera.aspect, 1.36))));
     camera.updateProjectionMatrix();
     flying = true;
     if (now || calm) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { WireShape } from "@/lib/magnetism";
-import { Choice, LabLayout, Panel, Pick, SceneButton, SceneFrame, chip, useScene } from "../_shared/ui";
+import { Choice, LabLayout, Panel, Pick, SceneFrame, Row, Views, chip, useScene } from "../_shared/ui";
 import type { FieldState, FieldView } from "./scene";
 
 const START: FieldState = { shape: "straight", on: false, reversed: false, arrows: true };
@@ -82,18 +82,34 @@ export default function WireFieldLab() {
       title="สนามแม่เหล็กที่เกิดจากกระแสไฟฟ้าผ่านลวดตัวนำ"
       source="ฟิสิกส์ เล่ม 5 กิจกรรม 15.1 หน้า 16–17"
       stage={
-        <>
           <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของลวดตัวนำทะลุกระดาษแข็ง เข็มทิศ แบตเตอรี่ และสวิตช์" ready={scene !== null} failed={failed} hint="ลากเข็มทิศเพื่อย้ายที่ ลากที่ว่างเพื่อหมุนดู">
-            <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-              <SceneButton on={view === "table"} onClick={() => look("table")}>
-                มุมโต๊ะ
-              </SceneButton>
-              <SceneButton on={view === "top"} onClick={() => look("top")}>
-                มองจากด้านบน
-              </SceneButton>
-            </div>
+            <Views options={[["table", "มุมโต๊ะ"], ["top", "มองจากด้านบน"]]} value={view} onPick={look} />
           </SceneFrame>
-          <div className="flex flex-wrap gap-2 rounded-sm border-2 border-slate-200 bg-white p-3">
+      }
+      controls={
+        <>
+        <Pick
+          legend="รูปแบบของลวดตัวนำ"
+          options={SHAPES}
+          value={s.shape}
+          onPick={(shape) => {
+            setS({ ...s, shape });
+            if (shape !== s.shape) setIron("none");
+          }}
+        />
+        <Pick
+          legend="ขั้วแบตเตอรี่ (6 V)"
+          options={[
+            [false, "ต่อปกติ"],
+            [true, "กลับขั้ว"],
+          ]}
+          value={s.reversed}
+          onPick={(reversed) => setS({ ...s, reversed })}
+        />
+        <button type="button" aria-pressed={s.arrows} onClick={() => setS({ ...s, arrows: !s.arrows })} className={chip(s.arrows)}>
+          ลูกศรทิศกระแส: {s.arrows ? "แสดง" : "ซ่อน"}
+        </button>
+            <Row>
             <button type="button" aria-pressed={s.on} onClick={() => setS({ ...s, on: !s.on })} className={chip(s.on)}>
               สวิตช์: {s.on ? "เปิด" : "ปิด"}
             </button>
@@ -138,45 +154,12 @@ export default function WireFieldLab() {
                     ? "เคาะกระดาษเบา ๆ ให้ผงเหล็กเรียงตัว"
                     : "มีกระแสผ่านลวด ปลายสีแดงของเข็มทิศชี้ตามทิศสนามแม่เหล็ก"}
             </p>
-          </div>
+            </Row>
         </>
       }
     >
-      <Panel title="จัดอุปกรณ์">
-        <Pick
-          legend="รูปแบบของลวดตัวนำ"
-          options={SHAPES}
-          value={s.shape}
-          onPick={(shape) => {
-            setS({ ...s, shape });
-            if (shape !== s.shape) setIron("none");
-          }}
-        />
-        <Pick
-          legend="ขั้วแบตเตอรี่ (6 V)"
-          options={[
-            [false, "ต่อปกติ"],
-            [true, "กลับขั้ว"],
-          ]}
-          value={s.reversed}
-          onPick={(reversed) => setS({ ...s, reversed })}
-        />
-        <button type="button" aria-pressed={s.arrows} onClick={() => setS({ ...s, arrows: !s.arrows })} className={chip(s.arrows)}>
-          ลูกศรทิศกระแส: {s.arrows ? "แสดง" : "ซ่อน"}
-        </button>
-      </Panel>
-
-      <Panel title="วิธีทดลอง">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
-          <li>โรยผงเหล็กบนกระดาษ เปิดสวิตช์ แล้วเคาะกระดาษ สังเกตแนวการเรียงตัว</li>
-          <li>ลากเข็มทิศไปวางหลาย ๆ ตำแหน่ง ดูว่าปลายสีแดงชี้ทางใด</li>
-          <li>กลับขั้วแบตเตอรี่แล้วสังเกตอีกครั้ง</li>
-          <li>เปลี่ยนเป็นลวดวงกลมและโซเลนอยด์ แล้วทำซ้ำ</li>
-        </ol>
-        <p className="text-xs text-slate-500">ขณะมีกระแส แลปนี้ไม่คิดผลของสนามแม่เหล็กโลก ของจริงเข็มทิศที่อยู่ไกลลวดจะเบนน้อยกว่านี้</p>
-      </Panel>
-
       <Panel title={`คำถามท้ายกิจกรรม: ${SHAPES.find(([v]) => v === s.shape)![1]}`}>
+        <p className="text-xs text-slate-500">ขณะมีกระแส แลปนี้ไม่คิดผลของสนามแม่เหล็กโลก ของจริงเข็มทิศที่อยู่ไกลลวดจะเบนน้อยกว่านี้</p>
         {QUESTIONS[s.shape].map((q) => (
           <Choice key={q.legend} {...q} disabled={false} value={answers[q.legend] ?? ""} onPick={(v) => setAnswers({ ...answers, [q.legend]: v })} />
         ))}

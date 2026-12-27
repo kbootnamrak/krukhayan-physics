@@ -47,6 +47,7 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false, dep
     disposed = true;
     cancelAnimationFrame(raf);
     observer?.disconnect();
+    canvas.removeEventListener("inset", resize);
     controls.dispose();
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -141,8 +142,12 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false, dep
     const h = canvas.clientHeight || 1;
     renderer.setSize(w, h, false);
     composer?.setSize(w, h);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    // แผงควบคุมซ้อนอยู่บนภาพ — จัดฉากให้อยู่กลางส่วนที่ไม่ถูกบัง (data-inset = บน ขวา ล่าง)
+    const [top, right, bottom] = (canvas.dataset.inset ?? "0 0 0").split(" ").map(Number);
+    const freeW = Math.max(w - right, w * 0.3);
+    const freeH = Math.max(h - top - bottom, h * 0.3);
+    camera.aspect = freeW / freeH;
+    camera.setViewOffset(freeW, freeH, 0, -top, w, h);
     resizeFns.forEach((f) => f(camera.aspect));
     invalidate();
   }
@@ -179,6 +184,7 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false, dep
     start() {
       observer = new ResizeObserver(resize);
       observer.observe(canvas);
+      canvas.addEventListener("inset", resize);
       resize();
     },
   };

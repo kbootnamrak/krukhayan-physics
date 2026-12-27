@@ -1,16 +1,16 @@
 import * as THREE from "three";
 import { createStage } from "./stage";
 
-/** โต๊ะทดลองไฟฟ้าแม่เหล็กที่กิจกรรม 15.1–15.4 ใช้ร่วมกัน: โมเดล สายไฟ สวิตช์ แกลแวนอมิเตอร์ ลูกศร และมุมกล้อง */
+/** โต๊ะทดลองที่กิจกรรม 15.1–15.4 และ 17.1–17.6 ใช้ร่วมกัน: โมเดล สายไฟ สวิตช์ แกลแวนอมิเตอร์ ลูกศร และมุมกล้อง */
 type P3 = [number, number, number];
 export type ViewSpec = { pos: P3; look: P3; hfov: number; min?: number; max?: number };
 
-export async function createBench(canvas: HTMLCanvasElement, views: Record<string, ViewSpec>, first: string) {
-  const stage = await createStage(canvas);
+export async function createBench(canvas: HTMLCanvasElement, views: Record<string, ViewSpec>, first: string, { model = "/labs/magnet.glb", depth = 1 } = {}) {
+  const stage = await createStage(canvas, { depth });
   const { scene, camera, controls } = stage;
   let part: (name: string) => THREE.Object3D;
   try {
-    part = await stage.loadModel("/labs/magnet.glb");
+    part = await stage.loadModel(model);
   } catch (e) {
     stage.dispose();
     throw e;
@@ -113,8 +113,8 @@ export async function createBench(canvas: HTMLCanvasElement, views: Record<strin
     look.set(...v.look);
     controls.minDistance = v.min ?? 0.25;
     controls.maxDistance = v.max ?? 1.5;
-    camera.fov = Math.min(75, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(v.hfov) / 2) / camera.aspect)));
-    camera.updateProjectionMatrix();
+    camera.fov = Math.min(75, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(v.hfov) / 2) / Math.min(camera.aspect, 1.36))));
+    camera.updateProjectionMatrix(); // จอกว้างกว่า 1.36 เห็นด้านข้างเพิ่ม แต่ด้านบนล่างต้องครบเสมอ
     flying = !(now || calm);
     if (!flying) {
       camera.position.copy(pos);
@@ -131,7 +131,12 @@ export async function createBench(canvas: HTMLCanvasElement, views: Record<strin
     camera.position.lerp(pos, k);
     controls.target.lerp(look, k);
     camera.lookAt(controls.target);
-    if (camera.position.distanceTo(pos) < 0.0006) flying = false;
+    if (camera.position.distanceTo(pos) < 0.0006) {
+      camera.position.copy(pos);
+      controls.target.copy(look);
+      camera.lookAt(look);
+      flying = false;
+    }
     return true;
   });
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { parseNumber } from "@/lib/decay";
 import { LINES, METAL_IDS, PLANCK, V_LIMIT, WORK_TABLE, current, frequency, metalOf, misfit, planckFromSlope, type MetalId } from "@/lib/photoelectric";
-import { Choice, Panel, SceneButton, SceneFrame, chip, field, useScene } from "../_shared/ui";
+import { Choice, LabLayout, Panel, SceneFrame, Views, chip, field, useScene } from "../_shared/ui";
 import type { PhotoState, PhotoView } from "./scene";
 
 /**
@@ -93,37 +93,44 @@ export default function PhotoelectricLab() {
   const fits = enough && misfit(points, mine.slope, mine.f0) <= 0.02;
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:py-6">
-      <div className="space-y-3 lg:sticky lg:top-4">
+    <LabLayout
+      title="ปรากฏการณ์โฟโตอิเล็กทริก"
+      source="แลปเสริม ฟิสิกส์ เล่ม 6 หัวข้อ 19.2 หน้า 81–92"
+      stage={
         <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของหลอดไอปรอท จานแผ่นกรองแสง หลอดโฟโต และมิเตอร์" ready={scene !== null} failed={failed} hint={s.view === "tube" && s.electrons ? "จุดฟ้าคือแบบจำลองโฟโตอิเล็กตรอน ของจริงมองไม่เห็น" : "ลากเพื่อหมุนดูรอบโต๊ะ"}>
-          <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-            {(
-              [
-                ["table", "มุมโต๊ะ"],
-                ["tube", "ดูในหลอดโฟโต"],
-              ] as [PhotoView, string][]
-            ).map(([v, label]) => (
-              <SceneButton
-                key={v}
-                on={s.view === v}
-                onClick={() => {
-                  setS({ ...s, view: v });
-                  if (s.view === v) scene?.recenter();
-                }}
-              >
-                {label}
-              </SceneButton>
-            ))}
-          </div>
+          <Views
+            options={[
+              ["table", "มุมโต๊ะ"],
+              ["tube", "ดูในหลอดโฟโต"],
+            ]}
+            value={s.view}
+            onPick={(v: PhotoView) => {
+              setS({ ...s, view: v });
+              if (s.view === v) scene?.recenter();
+            }}
+          />
         </SceneFrame>
-
-        <div className="space-y-2 rounded-sm border-2 border-slate-200 bg-white p-3">
+      }
+      controls={
+        <>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={s.power} onClick={() => set({ power: !s.power })} className={chip(s.power)}>
+              หลอดไอปรอท: {s.power ? "เปิด" : "ปิด"}
+            </button>
+            <button type="button" aria-pressed={!s.roomLight} onClick={() => set({ roomLight: !s.roomLight })} className={chip(!s.roomLight)}>
+              ไฟห้อง: {s.roomLight ? "เปิด" : "ปิด"}
+            </button>
+            <button type="button" aria-pressed={s.electrons} onClick={() => set({ electrons: !s.electrons })} className={chip(s.electrons)}>
+              แสดงอิเล็กตรอน: {s.electrons ? "เปิด" : "ปิด"}
+            </button>
+          </div>
+          <div className="w-80 max-w-full space-y-1">
           <div className="grid grid-cols-2 gap-2 text-sm text-slate-600">
             <p>
-              ความต่างศักย์ <b className="block font-num tnum text-2xl text-slate-800">{signed(s.volts)} V</b>
+              ความต่างศักย์ <b className="block font-num tnum text-xl text-slate-800">{signed(s.volts)} V</b>
             </p>
             <p>
-              กระแส <b className="block font-num tnum text-2xl text-slate-800">{amps.toFixed(2)} µA</b>
+              กระแส <b className="block font-num tnum text-xl text-slate-800">{amps.toFixed(2)} µA</b>
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -144,35 +151,26 @@ export default function PhotoelectricLab() {
               +0.01
             </button>
           </div>
-          <p className="text-xs text-slate-500">ค่าลบคือต่อกลับขั้ว ใช้ต้านโฟโตอิเล็กตรอน · ค่าบวกช่วยดึงไปหาแอโนด</p>
           {note && (
             <p role="status" className="text-sm font-semibold text-amber-700">
               {note}
             </p>
           )}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <header className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-slate-800">
-            แลปเสริม <span className="whitespace-nowrap">ปรากฏการณ์</span><wbr /><span className="whitespace-nowrap">โฟโตอิเล็กทริก</span>
-          </h1>
-          <p className="text-sm text-slate-600">ฟิสิกส์ 6 บทที่ 19 หัวข้อ 19.2 หน้า 81–92</p>
-        </header>
-
-        <Panel title="ชุดทดลอง">
-          <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={s.power} onClick={() => set({ power: !s.power })} className={chip(s.power)}>
-              หลอดไอปรอท: {s.power ? "เปิด" : "ปิด"}
-            </button>
-            <button type="button" aria-pressed={!s.roomLight} onClick={() => set({ roomLight: !s.roomLight })} className={chip(!s.roomLight)}>
-              ไฟห้อง: {s.roomLight ? "เปิด" : "ปิด"}
-            </button>
-            <button type="button" aria-pressed={s.electrons} onClick={() => set({ electrons: !s.electrons })} className={chip(s.electrons)}>
-              แสดงอิเล็กตรอน: {s.electrons ? "เปิด" : "ปิด"}
-            </button>
           </div>
+          {part === 1 ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => recordOne("sat")} className={`${chip(false)} py-2`}>
+                บันทึกกระแสสูงสุด
+              </button>
+              <button type="button" onClick={() => recordOne("stop")} className={`${chip(false)} py-2`}>
+                บันทึก V<sub>s</sub>
+              </button>
+            </div>
+          ) : (
+              <button type="button" onClick={recordTwo} className={chip(false)}>
+                บันทึกค่าของแสง {LINES[s.line].nm} nm
+              </button>
+          )}
           <Group legend="แผ่นกรองแสง (ความยาวคลื่น)">
             {LINES.map((l, i) => (
               <button key={l.nm} type="button" aria-pressed={s.line === i} onClick={() => set({ line: i })} className={chip(s.line === i)}>
@@ -195,8 +193,9 @@ export default function PhotoelectricLab() {
               </button>
             ))}
           </Group>
-        </Panel>
-
+        </>
+      }
+    >
         <div className="flex flex-wrap gap-2">
           {([1, 2] as const).map((n) => (
             <button key={n} type="button" aria-pressed={part === n} onClick={() => (setPart(n), setNote(""))} className={chip(part === n)}>
@@ -230,14 +229,6 @@ export default function PhotoelectricLab() {
                 ))}
               </tbody>
             </table>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => recordOne("sat")} className={`${chip(false)} py-2`}>
-                บันทึกกระแสสูงสุด
-              </button>
-              <button type="button" onClick={() => recordOne("stop")} className={`${chip(false)} py-2`}>
-                บันทึก V<sub>s</sub>
-              </button>
-            </div>
             <Choice
               legend="เมื่อเพิ่มความเข้มแสง กระแสสูงสุด"
               options={["เพิ่มขึ้น", "เท่าเดิม", "ลดลง"]}
@@ -287,9 +278,6 @@ export default function PhotoelectricLab() {
                   })}
                 </tbody>
               </table>
-              <button type="button" onClick={recordTwo} className={`${chip(false)} w-full py-2`}>
-                บันทึกค่าของแสง {LINES[s.line].nm} nm
-              </button>
             </Panel>
 
             <Panel title="หาค่าคงตัวของพลังค์จากกราฟ">
@@ -311,8 +299,7 @@ export default function PhotoelectricLab() {
             </Panel>
           </>
         )}
-      </div>
-    </div>
+    </LabLayout>
   );
 }
 
