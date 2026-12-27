@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { angleBetween, wrap360 } from "@/lib/polarizer";
 import { parseNumber } from "@/lib/decay";
-import { Panel, SceneButton, SceneFrame, chip, field, primary, useScene } from "../_shared/ui";
+import { Choice, Panel, SceneButton, SceneFrame, chip, field, primary, useScene } from "../_shared/ui";
 import type { PolarizerState, PolarizerView } from "./scene";
 
 /**
@@ -250,25 +250,5 @@ function Progress({ value, label }: { value: number; label: string }) {
       </span>
       <span className="w-20 shrink-0 text-right font-num tnum">{value >= 100 ? "ครบรอบ" : `${value}%`}</span>
     </div>
-  );
-}
-
-function Choice(p: { legend: string; options: string[]; value: string; disabled: boolean; onPick: (v: string) => void; right: string; good: string; bad: string }) {
-  return (
-    <fieldset disabled={p.disabled} className="min-w-0 space-y-1.5">
-      <legend className="text-sm font-medium text-slate-700">{p.legend}</legend>
-      <div className="flex flex-wrap gap-2">
-        {p.options.map((o) => (
-          <button key={o} type="button" aria-pressed={p.value === o} onClick={() => p.onPick(o)} className={chip(p.value === o)}>
-            {o}
-          </button>
-        ))}
-      </div>
-      {p.value && (
-        <p role="status" className={`text-sm font-semibold ${p.value === p.right ? "text-green-700" : "text-amber-700"}`}>
-          {p.value === p.right ? p.good : p.bad}
-        </p>
-      )}
-    </fieldset>
   );
 }

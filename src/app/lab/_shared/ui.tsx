@@ -42,6 +42,27 @@ export function Panel({ title, aside, children }: { title: string; aside?: React
   );
 }
 
+/** คำถามเลือกตอบ พร้อมคำอธิบายทันที */
+export function Choice(p: { legend: string; options: string[]; value: string; disabled: boolean; onPick: (v: string) => void; right: string; good: string; bad: string }) {
+  return (
+    <fieldset disabled={p.disabled} className="min-w-0 space-y-1.5">
+      <legend className="text-sm font-medium text-slate-700">{p.legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {p.options.map((o) => (
+          <button key={o} type="button" aria-pressed={p.value === o} onClick={() => p.onPick(o)} className={chip(p.value === o)}>
+            {o}
+          </button>
+        ))}
+      </div>
+      {p.value && (
+        <p role="status" className={`text-sm font-semibold ${p.value === p.right ? "text-green-700" : "text-amber-700"}`}>
+          {p.value === p.right ? p.good : p.bad}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 type Controller = { dispose: () => void };
 
 /** สร้างฉากครั้งเดียว และเก็บกวาดให้ถูกต้องแม้ออกจากหน้าระหว่างที่ยังโหลดโมเดลไม่เสร็จ */

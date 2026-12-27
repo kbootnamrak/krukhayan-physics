@@ -1,10 +1,10 @@
-"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ 6 (กิจกรรม 18.1, 19.1, 20.1, 20.2)
+"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ 6 (กิจกรรม 18.1, 19.1, 20.1, 20.2 และแลปเสริมโฟโตอิเล็กทริก)
 
-สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|dice ...]
+สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|photo|dice ...]
 หน่วยเมตร · ผิวโต๊ะคือ z = 0 · ด้านหน้าอุปกรณ์หันไปทาง -Y (three.js: +Z)
 """
 import bpy, math, sys, os
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = os.path.abspath(ARGS[0])
@@ -357,5 +357,118 @@ def spectrum():
     export("spectrum.glb")
 
 
-for name in ARGS[1:] or ("polarizer", "spectrum", "dice"):
-    {"polarizer": polarizer, "spectrum": spectrum, "dice": dice}[name]()
+# ------------------------------------------------------------------ แลปเสริม 19.2 โฟโตอิเล็กทริก
+def photo():
+    """แสงเดินทางตามแกน +x ที่ความสูง A · จุดกำเนิดของทุกชิ้นอยู่ที่ผิวโต๊ะ (ยกเว้น Wheel, Knob = แกนหมุน)"""
+    reset()
+    A = 0.15
+    steel = mat("steel", (0.62, 0.65, 0.7), 0.28, 1)
+    silver = mat("cathode", (0.70, 0.68, 0.62), 0.38, 0.9)
+    black = mat("black", (0.018, 0.02, 0.028), 0.42)
+    grey = mat("enamelGrey", (0.30, 0.34, 0.36), 0.4, 0.15)
+    cream = mat("cream", (0.78, 0.74, 0.62), 0.45)
+    white = mat("print", (0.9, 0.92, 0.95), 0.6)
+    red = mat("red", (0.6, 0.02, 0.03), 0.35)
+    brown = mat("bakelite", (0.09, 0.035, 0.02), 0.3)
+    brass = mat("brass", (0.75, 0.5, 0.16), 0.25, 1)
+    glass = mat("glass", (0.9, 0.95, 1), 0.05)
+    face_x = (math.pi / 2, 0, math.pi / 2)  # ตัวอักษรหันไปทาง +x
+
+    # โคมหลอดไอปรอท ลำแสงออกทาง +x
+    body = box((0.13, 0.12, 0.20), (0, 0, A + 0.01), grey, 0.008, 4)
+    cut(body, box((0.12, 0.11, 0.19), (0, 0, A + 0.01), grey, 0))
+    cut(body, cyl(0.024, 0.05, (0.065, 0, A), grey, "X", v=64))
+    for i in range(5):
+        cut(body, box((0.006, 0.08, 0.04), (-0.036 + i * 0.018, 0, A + 0.11), grey, 0.002, 2))
+    parts = [body, tube(0.031, 0.0235, 0.035, (0.080, 0, A), black, "X"),
+             box((0.15, 0.13, 0.014), (0, 0, 0.007), black, 0.004, 3), cyl(0.014, 0.04, (0, 0, 0.032), steel),
+             text("MERCURY LAMP", 0.012, (0, -0.0602, A + 0.045), white), text("Hg", 0.03, (0, -0.0602, A + 0.005), white)]
+    join("HgLamp", parts)
+
+    # จานแผ่นกรองแสงหมุนได้ 6 ช่อง ช่องบนสุดตรงแนวแสง
+    R, r = 0.048, 0.0165
+    disc = cyl(0.073, 0.006, (0, 0, 0), black, "X", v=96)
+    rims, words = [], []
+    for i, nm in enumerate((313, 365, 405, 436, 546, 578)):
+        phi = math.radians(60 * i)
+        c = (0, -R * math.sin(phi), R * math.cos(phi))
+        cut(disc, cyl(r, 0.03, c, black, "X", v=48))
+        rims.append(tube(r + 0.002, r - 0.0004, 0.009, c, steel, "X", 0.0005, 48))
+        t = text(str(nm), 0.0085, (0.0031, 0, R - 0.0235), white, face_x)
+        t.matrix_world = Matrix.Rotation(phi, 4, "X") @ t.matrix_world
+        words.append(t)
+    finish(disc, black, 0.001, 2)
+    join("Wheel", [disc, cyl(0.007, 0.014, (0, 0, 0), steel, "X", 0.001), *rims, *words])
+    hub = A - R
+    join("WheelStand", [box((0.07, 0.10, 0.012), (-0.012, 0, 0.006), black, 0.004, 3),
+                        cyl(0.0055, hub, (-0.016, 0, hub / 2 + 0.006), steel),
+                        cyl(0.010, 0.014, (-0.014, 0, hub), black, "X", 0.0015)])
+
+    # ม่านปรับความเข้มแสง (ใบม่านวาดฝั่งเว็บ)
+    join("IrisStand", [tube(0.036, 0.0275, 0.012, (0, 0, A), black, "X", 0.001),
+                       cyl(0.0035, 0.022, (0, 0, A + 0.046), steel, bevel=0.001, v=20),
+                       cyl(0.0055, A - 0.045, (0, 0, (A - 0.036) / 2 + 0.004), steel),
+                       cyl(0.036, 0.013, (0, 0, 0.0065), black, bevel=0.003, v=64)])
+
+    # หลอดโฟโต: แคโทดโค้งครึ่งทรงกระบอก เปิดรับแสงทาง -x แอโนดเป็นแท่งที่แกนกลาง
+    base = [box((0.11, 0.11, 0.022), (0, 0, 0.011), black, 0.005, 4), cyl(0.031, 0.036, (0, 0, 0.040), brown, bevel=0.004, v=64),
+            cyl(0.034, 0.006, (0, 0, 0.060), steel, bevel=0.001, v=64)]
+    for y, m in ((-0.03, red), (0.03, black)):
+        base.append(cyl(0.006, 0.014, (0.060, y, 0.011), m, "X", 0.001, 24))
+    base.append(text("PHOTOTUBE", 0.0095, (0, -0.0552, 0.011), white))
+    for x, y in ((0.018, 0.012), (0.018, -0.012)):
+        base.append(cyl(0.0011, 0.05, (x, y, 0.086), steel, v=10))
+    base.append(cyl(0.0015, 0.135, (0, 0, 0.1275), steel, v=16))
+    base.append(cyl(0.004, 0.012, (0, 0, 0.069), glass, v=20))
+    join("TubeBase", base)
+    H, rc, n = 0.076, 0.024, 28
+    verts, faces = [], []
+    for rr in (rc, rc + 0.0012):
+        for i in range(n + 1):
+            a = math.radians(-82 + 164 * i / n)
+            verts += [(rr * math.cos(a), rr * math.sin(a), A - H / 2), (rr * math.cos(a), rr * math.sin(a), A + H / 2)]
+    k = 2 * (n + 1)
+    for i in range(n):
+        a = 2 * i
+        faces += [(a, a + 1, a + 3, a + 2), (k + a, k + a + 2, k + a + 3, k + a + 1), (a, a + 2, k + a + 2, k + a), (a + 1, k + a + 1, k + a + 3, a + 3)]
+    faces += [(0, k, k + 1, 1), (k - 2, k - 1, 2 * k - 1, 2 * k - 2)]
+    me = bpy.data.meshes.new("cathode")
+    me.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new("cathode", me)
+    bpy.context.collection.objects.link(o)
+    join("Cathode", [finish(o, silver)])
+    prof = [(0.028, 0.062), (0.0325, 0.070), (0.0335, 0.082), (0.0335, 0.205)]
+    prof += [(max(0.0003, 0.0335 * math.cos(math.radians(a))), 0.205 + 0.026 * math.sin(math.radians(a))) for a in range(10, 91, 10)]
+    join("TubeGlass", [lathe(prof, glass, 64)])
+
+    # แหล่งจ่ายไฟปรับค่าได้ + มิเตอร์สองช่อง (ตัวเลขวาดฝั่งเว็บ)
+    W, D, Hh = 0.24, 0.13, 0.145
+    f = -D / 2
+    parts = [box((W, D, Hh), (0, 0, Hh / 2 + 0.008), cream, 0.008, 4), box((W - 0.016, 0.003, Hh - 0.018), (0, f - 0.0005, Hh / 2 + 0.008), black, 0.001, 2)]
+    for x in (-0.1, 0.1):
+        for y in (-0.045, 0.045):
+            parts.append(cyl(0.009, 0.010, (x, y, 0.005), black, bevel=0.001, v=24))
+    yf = f - 0.0022
+    for x, s in ((-0.056, "VOLTAGE  (V)"), (0.056, "CURRENT  (uA)")):
+        parts.append(box((0.100, 0.003, 0.046), (x, f - 0.001, 0.112), grey, 0.001, 2))
+        parts.append(text(s, 0.0085, (x, yf, 0.080), white))
+    for i in range(11):
+        a = math.radians(225 - 27 * i)
+        parts.append(box((0.006, 0.0008, 0.0012), (-0.056 + 0.027 * math.cos(a), yf, 0.044 + 0.027 * math.sin(a)), white, 0, 1, (0, -a, 0)))
+    for x, m in ((0.030, red), (0.056, black), (0.082, brass)):
+        parts.append(cyl(0.0075, 0.018, (x, yf - 0.006, 0.036), m, "Y", 0.0015, 24))
+    join("Meter", parts)
+    join("Knob", [cyl(0.019, 0.018, (0, 0, 0), black, "Y", 0.002, 40), box((0.0025, 0.001, 0.014), (0, -0.0093, 0.010), white, 0.0002, 1)])
+
+    # สายไฟ: หลอดโฟโต (x 0.10) → ช่องเสียบหน้ามิเตอร์ (x 0.42, y -0.06)
+    ws = []
+    for i, (y, x, m) in enumerate(((-0.03, 0.030, red), (0.03, 0.056, black))):
+        a, b = Vector((0.168, y, 0.011)), Vector((0.42 + x, -0.06 + yf - 0.016, 0.036))
+        ws.append(wire([a, a + Vector((0.025, -0.02, -0.006)), Vector((0.235 + 0.01 * i, -0.12, 0.003)), Vector((0.32, -0.215 - 0.02 * i, 0.003)),
+                        Vector((b.x - 0.02, b.y - 0.055 - 0.012 * i, 0.006)), b + Vector((0, -0.016, -0.004)), b], 0.0022, m))
+    join("Leads", ws)
+    export("photo.glb")
+
+
+for name in ARGS[1:] or ("polarizer", "spectrum", "photo", "dice"):
+    {"polarizer": polarizer, "spectrum": spectrum, "photo": photo, "dice": dice}[name]()

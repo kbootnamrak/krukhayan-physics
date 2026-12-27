@@ -4,6 +4,7 @@ import Script from "next/script";
 import "./globals.css";
 import PressFx from "@/components/PressFx";
 import AppSplash from "@/components/AppSplash";
+import VisitCounter from "@/components/VisitCounter";
 
 const anuphan = Anuphan({
   subsets: ["thai", "latin"],
@@ -54,6 +55,7 @@ export default function RootLayout({
         <Script id="theme" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <AppSplash />
         <PressFx />
+        <VisitCounter />
         {children}
       </body>
     </html>
