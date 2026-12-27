@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+/** ชิ้นส่วนหน้าจอที่ห้องทดลองเสมือนใช้ร่วมกัน */
+
+export const chip = (on: boolean) =>
+  `min-h-11 rounded-sm border-2 px-3 text-sm font-semibold disabled:opacity-40 sm:min-h-9 ${
+    on ? "border-trace-cyan bg-[color-mix(in_oklch,var(--trace-cyan)_14%,transparent)] text-slate-800" : "border-slate-300 text-slate-600 hover:border-slate-400"
+  }`;
+
+export const primary =
+  "min-h-12 w-full rounded-sm bg-[oklch(50%_0.24_345)] px-4 font-display text-base font-bold text-[oklch(100%_0_0)] hover:bg-[oklch(55%_0.25_345)] disabled:opacity-40";
+
+export const field = "h-11 rounded-sm border-2 border-slate-300 bg-white px-2 text-right font-num text-base text-slate-800";
+
+/** ปุ่มบนภาพ 3 มิติ — ฉากสว่างหรือมืดก็ต้องอ่านออก */
+export function SceneButton({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`min-h-11 rounded-sm border-2 bg-[oklch(16%_0.03_265_/_0.82)] px-3 text-sm font-semibold text-[oklch(97%_0.01_265)] sm:min-h-9 ${
+        on ? "border-[oklch(83%_0.14_205)]" : "border-transparent hover:border-[oklch(70%_0.03_265)]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Panel({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-sm border-2 border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-lg font-semibold text-slate-800">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+type Controller = { dispose: () => void };
+
+/** สร้างฉากครั้งเดียว และเก็บกวาดให้ถูกต้องแม้ออกจากหน้าระหว่างที่ยังโหลดโมเดลไม่เสร็จ */
+export function useScene<T extends Controller>(create: (canvas: HTMLCanvasElement) => Promise<T>) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const createRef = useRef(create);
+  const [scene, setScene] = useState<T | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let gone = false;
+    let made: T | null = null;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    createRef
+      .current(canvas)
+      .then((s) => {
+        if (gone) return s.dispose();
+        made = s;
+        setScene(s);
+      })
+      .catch((e) => {
+        console.error(e);
+        if (!gone) setFailed(true);
+      });
+    return () => {
+      gone = true;
+      made?.dispose();
+    };
+  }, []);
+
+  return { canvasRef, scene, failed };
+}
+
+export function SceneFrame({
+  canvasRef,
+  label,
+  ready,
+  failed,
+  hint,
+  children,
+}: {
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  label: string;
+  ready: boolean;
+  failed: boolean;
+  hint: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-sm border-2 border-slate-300 bg-[oklch(20%_0.02_265)]">
+      <canvas ref={canvasRef} role="img" aria-label={label} className="block h-[46dvh] min-h-[280px] w-full cursor-grab touch-none lg:h-[62dvh]" />
+      {!ready && (
+        <p role="status" className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-[oklch(90%_0.02_265)]">
+          {failed ? "เปิดภาพ 3 มิติไม่สำเร็จ ลองโหลดหน้านี้ใหม่ หรือเปิดด้วย Chrome หรือ Safari รุ่นใหม่" : "กำลังจัดโต๊ะทดลอง..."}
+        </p>
+      )}
+      {ready && children}
+      {ready && (
+        <p className="pointer-events-none absolute inset-x-0 bottom-2 px-2 text-center text-xs">
+          <span className="rounded-sm bg-[oklch(16%_0.03_265_/_0.75)] px-2 py-1 text-[oklch(95%_0.01_265)]">{hint}</span>
+        </p>
+      )}
+    </div>
+  );
+}

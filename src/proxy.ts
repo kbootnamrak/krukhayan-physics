@@ -31,6 +31,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // launch = หน้าเปิดแอป (static) ไม่ต้องตรวจล็อกอิน ให้ส่งจาก CDN ได้ทันที
-    "/((?!_next/static|_next/image|favicon.ico|launch$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // labs/ = โมเดล 3 มิติและภาพของห้องทดลอง (public/labs) เป็นไฟล์สาธารณะ
+    "/((?!_next/static|_next/image|favicon.ico|launch$|labs/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

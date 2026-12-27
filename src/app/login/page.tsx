@@ -253,6 +253,15 @@ export default function LoginPage() {
               ของครูขยัน
             </h1>
             <p className="text-slate-600 max-w-md">คะแนน สื่อการสอน และข้อมูลจากเครื่องวัดจริง รวมไว้ในที่เดียว</p>
+            {/* ห้องทดลองเปิดให้ทุกคนเข้าได้ ไม่ต้องล็อกอิน */}
+            <Link
+              href="/lab"
+              className="neon-card inline-flex min-h-12 items-center gap-3 rounded-sm border-2 border-porcelain bg-white px-4 py-2 font-display font-semibold text-slate-800"
+              style={{ "--neon": "var(--trace-cyan)" } as React.CSSProperties}
+            >
+              เข้าห้องทดลองเสมือน
+              <span className="font-sans text-sm font-normal text-slate-600">ไม่ต้องล็อกอิน</span>
+            </Link>
           </div>
           <PhysicsHero className="w-full max-w-[640px] h-auto -mx-2 max-lg:h-44 lg:max-h-[60vh]" />
         </div>

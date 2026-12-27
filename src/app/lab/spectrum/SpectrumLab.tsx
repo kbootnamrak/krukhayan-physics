@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   GRATING_D,
@@ -295,12 +294,6 @@ export default function SpectrumLab() {
             % ความคลาดเคลื่อนเทียบกับค่าทฤษฎีในใบกิจกรรม (410.2, 434.1, 486.1, 656.3 nm) · หลอดไส้และนีออนให้สังเกตลักษณะสเปกตรัมแล้วบันทึกลงใบกิจกรรม
           </p>
         </section>
-
-        <p className="text-center text-sm">
-          <Link href="/dashboard" className="text-slate-500 underline underline-offset-2 hover:text-slate-800">
-            กลับหน้าหลัก
-          </Link>
-        </p>
       </div>
     </div>
   );
