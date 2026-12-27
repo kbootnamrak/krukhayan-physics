@@ -1,10 +1,6 @@
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import {
+  GRATING_D,
   HYDROGEN_LINES,
   NEON_LINES,
   SOURCES,
@@ -13,13 +9,13 @@ import {
   lineOffset,
   wavelengthToRgb,
   type SourceId,
-  type SpectralLine,
 } from "@/lib/spectrum";
+import { createStage } from "../_shared/stage";
 
 /**
- * ฉาก 3 มิติของกิจกรรม 19.1 — ห้องแล็บมืด โต๊ะทดลอง ชุดสเปกตรัม หลอดแก๊ส ไม้เมตร และเกรตติง
+ * ฉาก 3 มิติของกิจกรรม 19.1 — ชุดจ่ายไฟหลอดสเปกตรัม หลอดแก๊ส หลอดไส้ ไม้เมตร และเกรตติง
  *
- * หน่วยเป็นเมตร: หลอดอยู่ที่ x = 0, z = 0 · ไม้เมตรวางตามแกน x (ขีด 50 ซม. ตรงหลอด) · เกรตติงอยู่ที่ z = D
+ * หน่วยเมตร ผิวโต๊ะ y = 0 · ผิวหน้าไม้เมตรอยู่ที่ z = 0 (ขีด 50 ซม. ตรงหลอด) · เกรตติงอยู่ที่ z = D
  * มุมมอง "lab" หมุนดูรอบโต๊ะได้ · มุมมอง "grating" คือตาที่มองผ่านเกรตติง จึงเห็นเส้นสเปกตรัมบนไม้เมตร
  * (เส้นสเปกตรัมเป็นภาพเสมือน เห็นได้เฉพาะเมื่อมองผ่านเกรตติง — ในมุมห้องแล็บจึงไม่แสดง)
  */
@@ -35,311 +31,282 @@ export type SceneState = {
   roomLight: boolean;
 };
 
-const TABLE_Y = 0.75;
-const RULER_Y = TABLE_Y + 0.115;
-const TUBE_BOTTOM = TABLE_Y + 0.16;
-const TUBE_TOP = TABLE_Y + 0.4;
-const EYE_Y = TABLE_Y + 0.25;
+const RULER_Y = 0.115;
 const RULER_HALF = 0.5;
+const SOURCE_Z = -0.03; // แกนหลอดอยู่หลังไม้เมตรเล็กน้อย
+const TUBE_Y = 0.245;
+const EYE_Y = 0.25;
+const TABLE = { depth: 1.8, centerZ: 0.5 };
+// ที่วางของที่ยังไม่ใช้ — อยู่นอกกรอบภาพเมื่อมองผ่านเกรตติง
+const PARK = new THREE.Vector3(-0.62, 0, 0.2);
+const RACK = new THREE.Vector3(0.56, 0, 0.3);
+const STREAK_BOTTOM = RULER_Y - 0.03;
+const STREAK_H = 0.372 - STREAK_BOTTOM;
 
-export function createSpectrumScene(canvas: HTMLCanvasElement, initial: SceneState, onPick: (x: number) => void) {
+export async function createSpectrumScene(canvas: HTMLCanvasElement, initial: SceneState, onPick: (x: number) => void) {
+  const stage = await createStage(canvas, { glow: true, ...TABLE });
+  const { scene, camera, controls, renderer } = stage;
   const state: SceneState = { ...initial };
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.localClippingEnabled = true; // ใช้ตัดแถบสเปกตรัมต่อเนื่องให้เห็นเฉพาะช่วงที่ตัวชี้อยู่
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#04060e");
-  scene.fog = new THREE.Fog("#04060e", 5, 12);
-
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.02, 30);
-  const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
-  controls.maxPolarAngle = Math.PI * 0.49;
-  controls.minDistance = 0.6;
-  controls.maxDistance = 4.2;
-  controls.target.set(0, TABLE_Y + 0.2, 0.45);
-
-  // ---------------------------------------------------------------- แสง
-  const ambient = new THREE.AmbientLight("#9db4ff", 1.5);
-  const ceiling = new THREE.DirectionalLight("#e6edff", 2.4);
-  ceiling.position.set(1.5, 3.2, 2);
-  const rim = new THREE.PointLight("#3b6cff", 6, 8);
-  rim.position.set(-2.4, 2.2, -1.4);
-  const tubeLight = new THREE.PointLight("#ffffff", 0, 3.2, 1.6);
-  tubeLight.position.set(0, (TUBE_BOTTOM + TUBE_TOP) / 2, 0.02);
-  scene.add(ambient, ceiling, rim, tubeLight);
-
-  // ---------------------------------------------------------------- ห้อง + โต๊ะ
-  const disposables: { dispose: () => void }[] = [];
-  const track = <T extends { dispose: () => void }>(x: T) => (disposables.push(x), x);
-
-  const floor = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(14, 14)),
-    track(new THREE.MeshStandardMaterial({ color: "#141b33", roughness: 0.6, metalness: 0.2 }))
-  );
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
-  const grid = new THREE.GridHelper(14, 56, "#1c3a8a", "#111b3a");
-  (grid.material as THREE.Material).transparent = true;
-  (grid.material as THREE.Material).opacity = 0.5;
-  grid.position.y = 0.002;
-  scene.add(grid);
-
-  const wood = track(new THREE.MeshStandardMaterial({ color: "#4a5478", roughness: 0.65, metalness: 0.1 }));
-  const tableTop = new THREE.Mesh(track(new THREE.BoxGeometry(1.7, 0.04, 2.1)), wood);
-  tableTop.position.set(0, TABLE_Y - 0.02, 0.62);
-  scene.add(tableTop);
-  const edge = new THREE.Mesh(
-    track(new THREE.BoxGeometry(1.72, 0.008, 2.12)),
-    track(new THREE.MeshBasicMaterial({ color: "#0b6f8c" }))
-  );
-  edge.position.set(0, TABLE_Y - 0.044, 0.62);
-  scene.add(edge);
-  const legGeo = track(new THREE.BoxGeometry(0.06, TABLE_Y - 0.04, 0.06));
-  for (const [x, z] of [[-0.78, -0.36], [0.78, -0.36], [-0.78, 1.6], [0.78, 1.6]]) {
-    const leg = new THREE.Mesh(legGeo, wood);
-    leg.position.set(x, (TABLE_Y - 0.04) / 2, z);
-    scene.add(leg);
+  let part: (name: string) => THREE.Object3D;
+  try {
+    part = await stage.loadModel("/labs/spectrum.glb");
+  } catch (e) {
+    stage.dispose();
+    throw e;
   }
 
-  // ---------------------------------------------------------------- ชุดสเปกตรัม (power supply) + หลอด
-  const dark = track(new THREE.MeshStandardMaterial({ color: "#39435f", roughness: 0.5, metalness: 0.35 }));
-  const supply = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.5, 0.14)), dark);
-  supply.position.set(0, TABLE_Y + 0.25, -0.1);
-  scene.add(supply);
-  const clampGeo = track(new THREE.BoxGeometry(0.09, 0.03, 0.09));
-  for (const y of [TUBE_BOTTOM - 0.02, TUBE_TOP + 0.02]) {
-    const clamp = new THREE.Mesh(clampGeo, dark);
-    clamp.position.set(0, y, -0.02);
-    scene.add(clamp);
-  }
-  const led = new THREE.Mesh(track(new THREE.SphereGeometry(0.008, 12, 12)), track(new THREE.MeshBasicMaterial({ color: "#1f2a44" })));
-  led.position.set(0.05, TABLE_Y + 0.06, -0.028);
-  scene.add(led);
+  // ---------------------------------------------------------------- แหล่งกำเนิดแสง
+  const glass = new THREE.MeshPhysicalMaterial({ color: "#dfeaf2", roughness: 0.04, transparent: true, opacity: 0.2, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false });
+  const paint = (o: THREE.Object3D, mat: THREE.Material, shadow = false) => {
+    o.traverse((m) => {
+      if (!(m instanceof THREE.Mesh)) return;
+      (m.material as THREE.Material).dispose();
+      m.material = mat;
+      m.castShadow = m.receiveShadow = shadow;
+    });
+    return o;
+  };
 
-  const tubeH = TUBE_TOP - TUBE_BOTTOM;
-  const glassMat = track(new THREE.MeshPhysicalMaterial({ color: "#cfe6ff", roughness: 0.05, transmission: 0.9, transparent: true, opacity: 0.35, thickness: 0.01 }));
-  const coreMat = track(new THREE.MeshBasicMaterial({ color: "#222", toneMapped: false }));
-  const haloMat = track(new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const supply = new THREE.Group();
+  const rocker = part("Rocker");
+  rocker.position.set(0.052, 0.045, 0.016);
+  const ledMat = new THREE.MeshBasicMaterial();
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 16, 12), ledMat);
+  led.position.set(0.052, 0.065, 0.014);
+  supply.add(part("Supply"), rocker, led);
 
-  // หลอดแก๊ส: แท่งแก้วเรียว + ลำแก๊สเรืองแสงตรงกลาง
-  const gasTube = new THREE.Group();
-  gasTube.add(new THREE.Mesh(track(new THREE.CylinderGeometry(0.011, 0.011, tubeH, 20)), glassMat));
-  const gasCore = new THREE.Mesh(track(new THREE.CylinderGeometry(0.0035, 0.0035, tubeH * 0.86, 12)), coreMat);
-  const gasHalo = new THREE.Mesh(track(new THREE.CylinderGeometry(0.02, 0.02, tubeH * 0.9, 16, 1, true)), haloMat);
-  gasTube.add(gasCore, gasHalo);
-  gasTube.position.y = (TUBE_BOTTOM + TUBE_TOP) / 2;
-  scene.add(gasTube);
+  const lamp = new THREE.Group();
+  const filamentMat = new THREE.MeshBasicMaterial();
+  const bulbGlass = glass.clone(); // แก้วหลอดไส้เรืองอุ่น ๆ เมื่อเปิดไฟ
+  bulbGlass.emissive.set("#ffb866");
+  const lampGlass = paint(part("LampGlass"), bulbGlass);
+  lampGlass.traverse((o) => (o.renderOrder = 3));
+  lamp.add(part("LampBase"), lampGlass, paint(part("Filament"), filamentMat));
 
-  // หลอดไส้: กระเปาะแก้ว + ไส้หลอดแนวตั้ง
-  const bulb = new THREE.Group();
-  const bulbGlass = new THREE.Mesh(track(new THREE.SphereGeometry(0.045, 28, 20)), glassMat);
-  bulbGlass.scale.y = 1.25;
-  const filament = new THREE.Mesh(track(new THREE.CylinderGeometry(0.003, 0.003, 0.06, 8)), coreMat);
-  const bulbHalo = new THREE.Mesh(track(new THREE.SphereGeometry(0.07, 20, 16)), haloMat);
-  const bulbBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.02, 0.07, 16)), dark);
-  bulbBase.position.y = -0.085;
-  bulb.add(bulbGlass, filament, bulbHalo, bulbBase);
-  bulb.position.y = (TUBE_BOTTOM + TUBE_TOP) / 2 + 0.02;
-  scene.add(bulb);
+  const glassPart = paint(part("TubeGlass"), glass);
+  const makeTube = (id: SourceId, slot: number) => {
+    const core = new THREE.MeshBasicMaterial();
+    const ends = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    const group = new THREE.Group();
+    const shell = glassPart.clone(true);
+    shell.traverse((o) => (o.renderOrder = 3));
+    group.add(shell, part("TubeCaps").clone(true), paint(part("TubeCore").clone(true), core), paint(part("TubeEnds").clone(true), ends));
+    return { id, group, core, ends, rest: new THREE.Vector3(RACK.x + slot, 0.157, RACK.z) };
+  };
+  // ปลายหลอดจมในช่องเสียบของที่เก็บ 2.3 ซม.
+  const tubes = [makeTube("hydrogen", -0.04), makeTube("neon", 0.04)];
+  const rack = part("Rack");
+  rack.position.copy(RACK);
+  const cord = part("Cord");
+  cord.position.z = SOURCE_Z;
+  scene.add(supply, lamp, rack, cord, ...tubes.map((t) => t.group));
 
-  // ---------------------------------------------------------------- ไม้เมตร (ลายขีดวาดด้วย canvas)
-  const rulerTex = track(makeRulerTexture());
+  const light = new THREE.PointLight("#fff", 0, 2.5, 1.7);
+  light.position.set(0, TUBE_Y, SOURCE_Z + 0.05);
+  scene.add(light);
+
+  const inPlace = new THREE.Vector3(0, 0, SOURCE_Z);
+  const tubePlace = new THREE.Vector3(0, TUBE_Y, SOURCE_Z);
+  const movers = [
+    { o: supply as THREE.Object3D, goal: () => (state.source === "lamp" ? PARK : inPlace) },
+    { o: lamp as THREE.Object3D, goal: () => (state.source === "lamp" ? inPlace : PARK) },
+    ...tubes.map((t) => ({ o: t.group as THREE.Object3D, goal: () => (state.source === t.id ? tubePlace : t.rest) })),
+  ].map((m) => ({ ...m, from: new THREE.Vector3() }));
+  let travel = 1; // 0 → 1 ระหว่างยกของสลับที่
+
+  // ---------------------------------------------------------------- ไม้เมตร
+  const rulerTex = stage.track(makeRulerTexture());
   rulerTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const rulerMat = track(new THREE.MeshBasicMaterial({ map: rulerTex }));
-  const ruler = new THREE.Mesh(track(new THREE.BoxGeometry(RULER_HALF * 2, 0.045, 0.008)), [dark, dark, dark, dark, rulerMat, dark]);
-  ruler.position.set(0, RULER_Y, 0.03);
+  const rulerWood = new THREE.MeshStandardMaterial({ color: "#c9a468", roughness: 0.6 });
+  // เรืองเองเล็กน้อยแทนไฟฉายที่ใช้ส่องอ่านขีดตอนปิดไฟห้อง
+  const rulerFace = new THREE.MeshStandardMaterial({ map: rulerTex, roughness: 0.55, emissive: "#fff", emissiveMap: rulerTex, emissiveIntensity: 0 });
+  const ruler = new THREE.Mesh(new THREE.BoxGeometry(RULER_HALF * 2, 0.045, 0.008), [rulerWood, rulerWood, rulerWood, rulerWood, rulerFace, rulerWood]);
+  ruler.position.set(0, RULER_Y, -0.004);
+  ruler.castShadow = ruler.receiveShadow = true;
   scene.add(ruler);
-  const standGeo = track(new THREE.BoxGeometry(0.03, 0.1, 0.05));
   for (const x of [-0.42, 0.42]) {
-    const stand = new THREE.Mesh(standGeo, dark);
-    stand.position.set(x, TABLE_Y + 0.05, 0.03);
+    const stand = part("RulerStand").clone(true);
+    stand.position.x = x;
     scene.add(stand);
   }
 
   // ---------------------------------------------------------------- เกรตติงบนขาตั้ง
   const grating = new THREE.Group();
-  const frame = new THREE.Mesh(track(new THREE.BoxGeometry(0.075, 0.075, 0.006)), dark);
   const film = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(0.052, 0.052)),
-    track(new THREE.MeshPhysicalMaterial({ color: "#9fd8ff", iridescence: 1, iridescenceIOR: 1.6, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.55, side: THREE.DoubleSide }))
+    new THREE.PlaneGeometry(0.045, 0.045),
+    new THREE.MeshPhysicalMaterial({ color: "#b9c8d6", iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [300, 300], roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false })
   );
-  film.position.z = 0.0035;
-  const film2 = film.clone();
-  film2.position.z = -0.0035;
-  const post = new THREE.Mesh(track(new THREE.CylinderGeometry(0.006, 0.006, EYE_Y - TABLE_Y - 0.03, 10)), dark);
-  post.position.y = -(EYE_Y - TABLE_Y - 0.03) / 2 - 0.035;
-  const foot = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.05, 0.015, 24)), dark);
-  foot.position.y = -(EYE_Y - TABLE_Y) + 0.0075;
-  grating.add(frame, film, film2, post, foot);
-  grating.position.set(0, EYE_Y, state.distance);
+  film.position.y = EYE_Y;
+  grating.add(part("GratingStand"), film);
   scene.add(grating);
 
   // ---------------------------------------------------------------- เส้นบอกระยะ (มุมห้องแล็บ) — สามเหลี่ยมตามใบกิจกรรม
-  const guideMat = track(new THREE.LineDashedMaterial({ color: "#39f0a0", dashSize: 0.03, gapSize: 0.02 }));
-  const rayMat = track(new THREE.LineDashedMaterial({ color: "#5aa9ff", dashSize: 0.02, gapSize: 0.015 }));
-  const guideGeo = track(new THREE.BufferGeometry());
-  const rayGeo = track(new THREE.BufferGeometry());
-  const guide = new THREE.Line(guideGeo, guideMat);
-  const ray = new THREE.Line(rayGeo, rayMat);
-  scene.add(guide, ray);
+  const dashed = (color: string) => {
+    const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color, dashSize: 0.02, gapSize: 0.014 }));
+    scene.add(line);
+    return line;
+  };
+  const guide = dashed("#e8fbff");
+  const ray = dashed("#4fd8f0");
 
-  // ---------------------------------------------------------------- ตัวชี้อ่านตำแหน่งบนไม้เมตร
+  // ---------------------------------------------------------------- ตัวชี้บนไม้เมตร: เข็มขาวหัวแดง
   const pointer = new THREE.Group();
-  const pointerMat = track(new THREE.MeshBasicMaterial({ color: "#58c4d8" }));
-  const needle = new THREE.Mesh(track(new THREE.BoxGeometry(0.0006, 0.075, 0.001)), pointerMat);
-  needle.position.y = 0.012;
-  const cap = new THREE.Mesh(track(new THREE.ConeGeometry(0.004, 0.01, 3)), pointerMat);
-  cap.rotation.z = Math.PI;
-  cap.position.y = 0.054;
-  pointer.add(needle, cap);
-  pointer.position.set(state.pointer, RULER_Y, 0.038);
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.0007, 0.066, 0.0006), new THREE.MeshBasicMaterial({ color: "#dff6ff" }));
+  needle.position.set(0, 0.0085, 0.0022);
+  const clip = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.005, 0.009), new THREE.MeshStandardMaterial({ color: "#b3132b", roughness: 0.4, emissive: "#b3132b", emissiveIntensity: 0.15 }));
+  clip.position.set(0, 0.043, 0);
+  clip.castShadow = true;
+  pointer.add(needle, clip);
+  pointer.position.y = RULER_Y;
   scene.add(pointer);
 
   // ---------------------------------------------------------------- เส้นสเปกตรัม (เห็นเมื่อมองผ่านเกรตติง)
   const spectra = new THREE.Group();
   scene.add(spectra);
-  const streakTex = track(makeStreakTexture());
-  const streakGeo = track(new THREE.PlaneGeometry(1, 1));
-  const spectrumMats: THREE.Material[] = [];
-  const spectrumGeos: THREE.BufferGeometry[] = [];
-  const streakBottom = RULER_Y - 0.03;
-  const streakH = TUBE_TOP - streakBottom;
-
+  const streakTex = stage.track(makeStreakTexture());
   // สเปกตรัมไม่ได้โชว์ตลอด — เห็นเฉพาะเมื่อเลื่อนตัวชี้ไปถึงตำแหน่งนั้น (นักเรียนต้องกวาดหาเอง)
   const FIND_SIGMA = 0.006; // เส้นเริ่มเรืองเมื่อตัวชี้เข้าใกล้ราว 1 ซม. สว่างสุดเมื่อทับพอดี
-  const LAMP_WINDOW = 0.012; // แถบสีต่อเนื่องเห็นช่วงกว้าง ±1.2 ซม. รอบตัวชี้
-  const lineMeshes: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; base: THREE.Color; x: number }[] = [];
-  const clipLeft = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
-  const clipRight = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+  const LAMP_WINDOW = 0.017; // แถบสีต่อเนื่องเห็นรอบตัวชี้ จางหมดที่ ±1.7 ซม.
+  const LINE_GAIN = 2.2; // ความสว่างในช่วง HDR ให้เส้นเด่นแม้เปิดไฟห้อง
+  const lines: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; base: THREE.Color; x: number }[] = [];
+  let band: THREE.Mesh<THREE.PlaneGeometry> | null = null;
+  // สีจากสูตรเป็นค่าสีหน้าจอ ต้องแปลงเป็นค่าแสงจริงก่อนคูณความสว่าง
+  const lightColor = (nm: number) => new THREE.Color().setRGB(...wavelengthToRgb(nm), THREE.SRGBColorSpace);
+  const glowMaterial = (extra: THREE.MeshBasicMaterialParameters) =>
+    new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...extra });
 
   function applyProximity() {
     const p = state.pointer;
-    clipLeft.constant = -(p - LAMP_WINDOW);
-    clipRight.constant = p + LAMP_WINDOW;
-    for (const l of lineMeshes) {
+    if (band) paintBand(band, p);
+    for (const l of lines) {
       const k = Math.exp(-(((p - l.x) / FIND_SIGMA) ** 2));
       l.mesh.visible = k > 0.02;
       l.mat.color.copy(l.base).multiplyScalar(k);
     }
   }
 
+  /** สเปกตรัมต่อเนื่องของหลอดไส้: ระบายสีตามความยาวคลื่นที่ตำแหน่งนั้นจริง ขอบจางนุ่ม */
+  function paintBand(mesh: THREE.Mesh<THREE.PlaneGeometry>, p: number) {
+    const { smoothstep } = THREE.MathUtils;
+    const pos = mesh.geometry.attributes.position;
+    const col = mesh.geometry.attributes.color;
+    for (let i = 0; i < pos.count; i++) {
+      const dx = pos.getX(i);
+      const v = pos.getY(i) / STREAK_H + 0.5; // 0 = ล่าง (ทับไม้เมตร) 1 = บน
+      const nm = Math.sin(Math.atan2(Math.abs(p + dx), state.distance)) * GRATING_D * 1e9;
+      const k =
+        (1 - smoothstep(Math.abs(dx), LAMP_WINDOW * 0.45, LAMP_WINDOW)) *
+        smoothstep(nm, VISIBLE_MIN - 8, VISIBLE_MIN + 8) *
+        (1 - smoothstep(nm, VISIBLE_MAX - 8, VISIBLE_MAX + 8)) *
+        smoothstep(v, 0, 0.06) *
+        (1 - smoothstep(v, 0.94, 1)) *
+        (0.4 + 0.6 * smoothstep(v, 0.24, 0.34));
+      const c = lightColor(nm).multiplyScalar(k);
+      col.setXYZ(i, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+    mesh.position.x = p;
+  }
+
   function rebuildSpectra() {
-    lineMeshes.length = 0;
+    lines.length = 0;
+    band = null;
+    for (const o of [...spectra.children] as THREE.Mesh[]) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
     spectra.clear();
-    spectrumMats.splice(0).forEach((m) => m.dispose());
-    spectrumGeos.splice(0).forEach((g) => g.dispose());
     if (!state.power) return;
     const D = state.distance;
     if (state.source === "lamp") {
-      // สเปกตรัมต่อเนื่อง: แถบสีรุ้งไล่จากม่วง (ใกล้หลอด) ถึงแดง ทั้งสองข้าง
-      const x0 = lineOffset(VISIBLE_MIN, D)!;
-      const x1 = lineOffset(VISIBLE_MAX, D)!;
-      const seg = 96;
-      for (const side of [-1, 1]) {
-        const geo = new THREE.PlaneGeometry(x1 - x0, streakH * 0.8, seg, 1);
-        const colors: number[] = [];
-        const pos = geo.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const x = x0 + (pos.getX(i) + (x1 - x0) / 2);
-          const nm = (Math.sin(Math.atan2(x, D)) * 1e9 * 0.01) / 5300;
-          const [r, g, b] = wavelengthToRgb(nm);
-          // จางที่ขอบบน-ล่างเล็กน้อย
-          const fade = Math.abs(pos.getY(i)) > streakH * 0.39 ? 0.25 : 1;
-          colors.push(r * fade, g * fade, b * fade);
+      const geo = new THREE.PlaneGeometry(LAMP_WINDOW * 2, STREAK_H, 40, 32);
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+      band = new THREE.Mesh(geo, glowMaterial({ vertexColors: true }));
+      band.position.set(0, STREAK_BOTTOM + STREAK_H / 2, 0.0008);
+      band.frustumCulled = false;
+      spectra.add(band);
+    } else {
+      for (const line of state.source === "hydrogen" ? HYDROGEN_LINES : NEON_LINES) {
+        const x = lineOffset(line.nm, D);
+        if (x === null || x > RULER_HALF + 0.12) continue;
+        const base = lightColor(line.nm).multiplyScalar(LINE_GAIN * (0.55 + line.strength * 0.9));
+        for (const side of [-1, 1]) {
+          const mat = glowMaterial({ map: streakTex });
+          // กว้างราวเท่าลำแก๊สในหลอด (ภาพของหลอด) — แกนกลางคมอยู่ที่ตำแหน่ง x พอดี
+          const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.012, STREAK_H), mat);
+          mesh.position.set(side * x, STREAK_BOTTOM + STREAK_H / 2, 0.0008);
+          spectra.add(mesh);
+          lines.push({ mesh, mat, base, x: side * x });
         }
-        geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-        const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, clippingPlanes: [clipLeft, clipRight] });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(side * (x0 + x1) / 2, streakBottom + streakH * 0.55, 0.0345);
-        if (side < 0) mesh.scale.x = -1;
-        spectra.add(mesh);
-        spectrumMats.push(mat);
-        spectrumGeos.push(geo);
-      }
-      applyProximity();
-      return;
-    }
-    const lines: SpectralLine[] = state.source === "hydrogen" ? HYDROGEN_LINES : NEON_LINES;
-    for (const line of lines) {
-      const x = lineOffset(line.nm, D);
-      if (x === null || x > RULER_HALF + 0.12) continue;
-      const [r, g, b] = wavelengthToRgb(line.nm);
-      const base = new THREE.Color(r, g, b).multiplyScalar(0.55 + line.strength * 0.9);
-      for (const side of [-1, 1]) {
-        const mat = new THREE.MeshBasicMaterial({
-          map: streakTex,
-          color: base.clone(),
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-          side: THREE.DoubleSide,
-        });
-        spectrumMats.push(mat);
-        const mesh = new THREE.Mesh(streakGeo, mat);
-        // กว้างราวเท่าลำแก๊สในหลอด (ภาพของหลอด) — แกนกลางคมอยู่ที่ตำแหน่ง x พอดี
-        mesh.scale.set(0.012, streakH, 1);
-        mesh.position.set(side * x, streakBottom + streakH / 2, 0.0345);
-        spectra.add(mesh);
-        lineMeshes.push({ mesh, mat, base, x: side * x });
       }
     }
     applyProximity();
   }
 
   // ---------------------------------------------------------------- ปรับตามสถานะ
-  function applySource() {
-    const meta = SOURCES.find((s) => s.id === state.source)!;
-    const on = state.power;
-    const glow = new THREE.Color(meta.glow);
-    gasTube.visible = state.source !== "lamp";
-    bulb.visible = state.source === "lamp";
-    coreMat.color.copy(on ? glow.clone().multiplyScalar(1.5) : new THREE.Color("#30374d"));
-    haloMat.color.copy(on ? glow : new THREE.Color("#000"));
-    tubeLight.color.copy(glow);
-    tubeLight.intensity = on ? (state.source === "lamp" ? 0.9 : 0.5) : 0;
-    (led.material as THREE.MeshBasicMaterial).color.set(on ? "#39f0a0" : "#1f2a44");
-    rebuildSpectra();
+  function applyLight() {
+    const on = state.power && travel >= 1; // ระหว่างยกของสลับที่ยังไม่ติดไฟ
+    const isLamp = state.source === "lamp";
+    const glow = new THREE.Color(SOURCES.find((s) => s.id === state.source)!.glow);
+    filamentMat.color.set(on && isLamp ? "#ffb45a" : "#3a3632").multiplyScalar(on && isLamp ? 30 : 1);
+    bulbGlass.emissiveIntensity = on && isLamp ? 1.6 : 0;
+    bulbGlass.opacity = on && isLamp ? 0.45 : 0.2;
+    for (const t of tubes) {
+      const lit = on && t.id === state.source;
+      const c = new THREE.Color(SOURCES.find((s) => s.id === t.id)!.glow);
+      t.core.color.copy(c).multiplyScalar(lit ? 2.6 : 0.06);
+      t.ends.color.copy(c).multiplyScalar(lit ? 0.9 : 0);
+      t.ends.opacity = lit ? 0.7 : 0;
+      t.core.transparent = true;
+      t.core.opacity = lit ? 1 : 0.25;
+    }
+    light.color.copy(glow);
+    light.intensity = on ? (isLamp ? 0.3 : 0.12) : 0;
+    ledMat.color.set(on && !isLamp ? "#39f07a" : "#12301c").multiplyScalar(on && !isLamp ? 2 : 1);
+    rocker.rotation.x = state.power && !isLamp ? 0.22 : -0.22;
+    cord.visible = travel >= 1;
   }
 
   function applyRoom() {
-    const lit = state.roomLight;
-    ambient.intensity = lit ? 1.5 : 0.16;
-    ceiling.intensity = lit ? 2.4 : 0.08;
-    rim.intensity = lit ? 6 : 2.2;
-    // ไม้เมตรต้องอ่านได้แม้ปิดไฟ (ในห้องจริงใช้ไฟฉายส่อง) แต่หรี่ลงให้เส้นสเปกตรัมเด่น
-    rulerMat.color.setScalar(lit ? 0.7 : 0.4);
+    stage.setRoomLight(state.roomLight);
+    rulerFace.emissiveIntensity = state.roomLight ? 0 : 0.14;
+    (needle.material as THREE.MeshBasicMaterial).color.set("#dff6ff").multiplyScalar(state.roomLight ? 1 : 0.6);
   }
 
   function applyGeometry() {
     const D = state.distance;
     grating.position.z = D;
     pointer.position.x = state.pointer;
-    const y = RULER_Y + 0.05;
-    guideGeo.setFromPoints([new THREE.Vector3(0, y, D), new THREE.Vector3(0, y, 0.04), new THREE.Vector3(state.pointer, y, 0.04)]);
-    rayGeo.setFromPoints([new THREE.Vector3(0, y, D), new THREE.Vector3(state.pointer, y, 0.04)]);
+    const y = RULER_Y + 0.024;
+    const eye = new THREE.Vector3(0, y, D);
+    const tip = new THREE.Vector3(state.pointer, y, 0.004);
+    guide.geometry.setFromPoints([eye, new THREE.Vector3(0, y, 0.004), tip]);
+    ray.geometry.setFromPoints([eye, tip]);
     guide.computeLineDistances();
     ray.computeLineDistances();
   }
 
   // ---------------------------------------------------------------- กล้อง
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const goal = { pos: new THREE.Vector3(), look: new THREE.Vector3(), hfov: 50 };
-  const look = new THREE.Vector3(0, TABLE_Y + 0.2, 0.45);
-  let aspect = 1;
-  let snap = true;
+  const look = new THREE.Vector3();
+  let hfov = 50;
+  let flying = false;
+  controls.minDistance = 0.35;
+  controls.maxDistance = 2.2;
 
-  function applyView(resetLab = false) {
+  function setFov() {
+    camera.fov = Math.min(110, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov) / 2) / camera.aspect)));
+    camera.updateProjectionMatrix();
+  }
+
+  function applyView(move: boolean, now = false) {
     const g = state.view === "grating";
     controls.enabled = !g;
+    canvas.style.cursor = g ? "crosshair" : "grab";
     spectra.visible = g;
-    grating.visible = !g; // ตาอยู่ชิดเกรตติง กรอบเกรตติงจึงไม่บังภาพ (แสดงเป็นขอบมืดด้วย CSS แทน)
-    guide.visible = ray.visible = !g;
+    // ตาอยู่ชิดเกรตติง กรอบเกรตติงจึงไม่บังภาพ (แสดงเป็นขอบมืดด้วย CSS แทน)
+    grating.visible = guide.visible = ray.visible = !g;
     if (g) {
       goal.pos.set(0, EYE_Y, state.distance);
       if (state.zoom) {
@@ -349,57 +316,89 @@ export function createSpectrumScene(canvas: HTMLCanvasElement, initial: SceneSta
         goal.look.set(0, RULER_Y + 0.06, 0);
         goal.hfov = THREE.MathUtils.radToDeg(2 * Math.atan((RULER_HALF + 0.06) / state.distance));
       }
-    } else if (resetLab) {
-      goal.pos.set(1.25, 1.55, state.distance + 1.25);
-      goal.look.set(0, TABLE_Y + 0.2, state.distance * 0.45);
-      goal.hfov = aspect < 1 ? 62 : 46;
-      camera.position.copy(goal.pos);
-      controls.target.copy(goal.look);
-      snap = true;
     } else {
-      goal.hfov = aspect < 1 ? 62 : 46;
-      snap = true;
+      goal.pos.set(0.5, 0.62, state.distance + 0.42);
+      goal.look.set(-0.03, 0.13, state.distance * 0.22);
+      goal.hfov = 54;
+    }
+    if (move) flying = true;
+    if (now || (move && calm)) {
+      camera.position.copy(goal.pos);
+      look.copy(goal.look);
+      hfov = goal.hfov;
+      flying = false;
+    }
+    if (!flying && !g) hfov = goal.hfov;
+    controls.target.copy(look);
+    camera.lookAt(look);
+    setFov();
+    stage.invalidate();
+  }
+
+  function startMove(now: boolean) {
+    for (const m of movers) m.from.copy(m.o.position);
+    travel = now || calm || state.view === "grating" ? 1 : 0;
+    placeMovers();
+  }
+
+  function placeMovers() {
+    const k = travel * travel * (3 - 2 * travel);
+    for (const m of movers) {
+      const to = m.goal();
+      m.o.position.lerpVectors(m.from, to, k);
+      if (m.from.distanceToSquared(to) > 1e-6) m.o.position.y += Math.sin(Math.PI * k) * 0.16; // ยกข้ามไม้เมตรแล้ววางลง
     }
   }
 
-  function setFov(hfov: number) {
-    const v = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov) / 2) / aspect));
-    camera.fov = Math.min(v, 110);
-    camera.updateProjectionMatrix();
-  }
-
-  // ---------------------------------------------------------------- เอฟเฟกต์เรืองแสง
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.6, 0.8);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-
-  function resize() {
-    const w = canvas.clientWidth || 1;
-    const h = canvas.clientHeight || 1;
-    aspect = w / h;
-    renderer.setSize(w, h, false);
-    composer.setSize(w, h);
-    camera.aspect = aspect;
-    applyView();
-    snap = true;
-  }
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
+  stage.onFrame((dt) => {
+    let more = false;
+    if (travel < 1) {
+      travel = Math.min(1, travel + dt / 0.8);
+      placeMovers();
+      if (travel >= 1) applyLight();
+      more = true;
+    }
+    if (flying) {
+      const k = 1 - Math.exp(-dt * 7);
+      camera.position.lerp(goal.pos, k);
+      look.lerp(goal.look, k);
+      hfov += (goal.hfov - hfov) * k;
+      if (camera.position.distanceTo(goal.pos) + look.distanceTo(goal.look) < 0.0006 && Math.abs(goal.hfov - hfov) < 0.02) {
+        camera.position.copy(goal.pos);
+        look.copy(goal.look);
+        hfov = goal.hfov;
+        flying = false;
+      }
+      controls.target.copy(look);
+      camera.lookAt(look);
+      setFov();
+      more = true;
+    }
+    return more;
+  });
 
   // ---------------------------------------------------------------- แตะไม้เมตรเพื่อย้ายตัวชี้ (มุมมองผ่านเกรตติง)
   const raycaster = new THREE.Raycaster();
-  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.03);
+  const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const hit = new THREE.Vector3();
   let dragging = false;
   function pick(e: PointerEvent) {
     const r = canvas.getBoundingClientRect();
-    raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
     if (raycaster.ray.intersectPlane(plane, hit)) onPick(Math.max(-RULER_HALF, Math.min(RULER_HALF, Math.round(hit.x * 1000) / 1000)));
   }
   function down(e: PointerEvent) {
-    if (state.view !== "grating") return;
+    if (state.view !== "grating") {
+      // ผู้ใช้เริ่มหมุนเองระหว่างกล้องกำลังเคลื่อน — ให้หยุดตามมือ
+      if (flying) {
+        flying = false;
+        hfov = goal.hfov;
+        setFov();
+      }
+      return;
+    }
     dragging = true;
     canvas.setPointerCapture(e.pointerId);
     pick(e);
@@ -415,71 +414,42 @@ export function createSpectrumScene(canvas: HTMLCanvasElement, initial: SceneSta
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
 
-  // ---------------------------------------------------------------- วนวาด
-  let raf = 0;
-  const clock = new THREE.Clock();
-  function tick() {
-    raf = requestAnimationFrame(tick);
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = clock.elapsedTime;
-    if (state.view === "grating") {
-      const k = snap || reduceMotion ? 1 : 1 - Math.exp(-dt * 7);
-      camera.position.lerp(goal.pos, k);
-      look.lerp(goal.look, k);
-      camera.lookAt(look);
-      setFov(camera.userData.hfov = THREE.MathUtils.lerp(camera.userData.hfov ?? goal.hfov, goal.hfov, k));
-    } else {
-      if (snap) setFov((camera.userData.hfov = goal.hfov));
-      controls.update();
-      look.copy(controls.target);
-    }
-    snap = false;
-    // หลอดแก๊สสั่นไหวเล็กน้อยเหมือนการคายประจุจริง
-    if (state.power && !reduceMotion) {
-      const flick = state.source === "lamp" ? 1 : 0.94 + 0.06 * Math.sin(t * 47) * Math.sin(t * 13.3);
-      haloMat.opacity = 0.18 * flick;
-      tubeLight.intensity = (state.source === "lamp" ? 0.9 : 0.5) * flick;
-    }
-    composer.render();
-  }
-
-  applySource();
+  startMove(true);
+  applyLight();
   applyRoom();
   applyGeometry();
-  resize();
-  applyView(true);
-  tick();
+  rebuildSpectra();
+  stage.onResize(() => applyView(false, state.view === "grating"));
+  stage.start();
+  applyView(true, true);
 
   return {
-    update(next: Partial<SceneState>) {
+    update(next: SceneState) {
       const prev = { ...state };
       Object.assign(state, next);
-      if (state.source !== prev.source || state.power !== prev.power) applySource();
-      else if (state.distance !== prev.distance) rebuildSpectra();
+      if (state.source !== prev.source) startMove(false);
+      if (state.source !== prev.source || state.power !== prev.power) applyLight();
+      if (state.source !== prev.source || state.power !== prev.power || state.distance !== prev.distance) rebuildSpectra();
       if (state.roomLight !== prev.roomLight) applyRoom();
       if (state.distance !== prev.distance || state.pointer !== prev.pointer) applyGeometry();
       if (state.pointer !== prev.pointer) applyProximity();
       if (state.view !== prev.view) applyView(true);
-      else if (state.view === "grating" && (state.zoom !== prev.zoom || state.distance !== prev.distance || (state.zoom && state.pointer !== prev.pointer))) applyView();
+      else if (state.view === "grating" && (state.zoom !== prev.zoom || state.distance !== prev.distance || (state.zoom && state.pointer !== prev.pointer))) applyView(true);
+      stage.invalidate();
     },
+    /** จัดกล้องกลับที่หลังลากไปมา */
+    recenter: () => applyView(true),
     dispose() {
-      cancelAnimationFrame(raf);
-      observer.disconnect();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
-      controls.dispose();
-      spectrumMats.forEach((m) => m.dispose());
-      spectrumGeos.forEach((g) => g.dispose());
-      disposables.forEach((d) => d.dispose());
-      composer.dispose();
-      renderer.dispose();
+      stage.dispose();
     },
   };
 }
 
-export type SpectrumScene = ReturnType<typeof createSpectrumScene>;
+export type SpectrumScene = Awaited<ReturnType<typeof createSpectrumScene>>;
 
 /** ลายไม้เมตร 0–100 ซม. ขีดละ 1 มม. เลขทุก 1 ซม. (ขีด 50 ตรงกับหลอด) */
 function makeRulerTexture() {
@@ -519,7 +489,7 @@ function makeStreakTexture() {
   for (let y = 0; y < 256; y++) {
     const v = y / 255;
     // ครึ่งล่าง (ช่วงทับไม้เมตร) จางกว่า เพื่อให้อ่านขีดได้
-    const vert = Math.min(1, v / 0.06) * Math.min(1, (1 - v) / 0.06) * (v > 0.72 ? 0.45 : 1);
+    const vert = Math.min(1, v / 0.06) * Math.min(1, (1 - v) / 0.06) * (1 - 0.55 * THREE.MathUtils.smoothstep(v, 0.66, 0.76));
     for (let x = 0; x < 64; x++) {
       const u = (x - 31.5) / 31.5;
       const a = Math.exp(-u * u * 90) + 0.35 * Math.exp(-u * u * 7);

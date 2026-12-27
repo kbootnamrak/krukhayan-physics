@@ -12,9 +12,10 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
  *
  * วาดภาพเฉพาะตอนมีอะไรเปลี่ยน (invalidate) เพื่อไม่ให้มือถือร้อนและกินแบตขณะนักเรียนนั่งคำนวณ
  *
+ * depth / centerZ: ขยายโต๊ะตามแนวลึก สำหรับการทดลองที่ต้องใช้ระยะยาว
  * glow: วาดในช่วงความสว่างจริง (HDR) แล้วค่อยแปลงเป็นสีหน้าจอ — จำเป็นกับฉากที่แสงผ่านแผ่นกรอง
  */
-export async function createStage(canvas: HTMLCanvasElement, { glow = false } = {}) {
+export async function createStage(canvas: HTMLCanvasElement, { glow = false, depth = 1, centerZ = 0 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -85,20 +86,25 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false } = 
 
   // แสงหลัก: หลอดบนเพดานและหน้าต่างด้านซ้าย
   const ceiling = new THREE.DirectionalLight("#fff6e8", 1.7);
-  ceiling.position.set(-0.55, 1.5, 0.55);
+  ceiling.position.set(-0.55, 1.5, centerZ + 0.55);
+  ceiling.target.position.z = centerZ;
   ceiling.castShadow = true;
   ceiling.shadow.mapSize.set(2048, 2048);
   ceiling.shadow.radius = 5;
   ceiling.shadow.bias = -0.0004;
   ceiling.shadow.normalBias = 0.002;
-  Object.assign(ceiling.shadow.camera, { left: -0.75, right: 0.75, top: 0.75, bottom: -0.75, near: 0.3, far: 3.5 });
-  scene.add(ceiling);
+  const half = 0.75 * Math.max(1, depth * 0.72);
+  Object.assign(ceiling.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.3, far: 3.5 });
+  scene.add(ceiling, ceiling.target);
 
+  // ลายไม้หนึ่งภาพกินความลึก 1 เมตร โต๊ะที่ลึกกว่านั้นต่อลายแบบกลับด้านจึงไม่เห็นรอยต่อ
+  wood.wrapT = THREE.MirroredRepeatWrapping;
+  wood.repeat.y = depth;
   const table = new THREE.Mesh(
-    new THREE.BoxGeometry(1.6, 0.04, 1),
+    new THREE.BoxGeometry(1.6, 0.04, depth),
     [0, 1, 2, 3, 4, 5].map((i) => new THREE.MeshStandardMaterial(i === 2 ? { map: wood, roughness: 0.42 } : { color: "#5b3118", roughness: 0.5 }))
   );
-  table.position.y = -0.02;
+  table.position.set(0, -0.02, centerZ);
   table.receiveShadow = true;
   scene.add(table);
 

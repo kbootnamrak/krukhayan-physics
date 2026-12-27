@@ -1,12 +1,13 @@
-"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ 6 (กิจกรรม 18.1, 20.1, 20.2)
+"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ 6 (กิจกรรม 18.1, 19.1, 20.1, 20.2)
 
-สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs
+สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs [polarizer|spectrum|dice ...]
 หน่วยเมตร · ผิวโต๊ะคือ z = 0 · ด้านหน้าอุปกรณ์หันไปทาง -Y (three.js: +Z)
 """
 import bpy, math, sys, os
 from mathutils import Vector
 
-OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = os.path.abspath(ARGS[0])
 AXIS = 0.115  # ความสูงของแนวแสงจากผิวโต๊ะ (ต้องตรงกับ AXIS_Y ใน polarizer/scene.ts)
 
 
@@ -248,5 +249,113 @@ def dice():
     export("dice.glb")
 
 
-polarizer()
-dice()
+# ------------------------------------------------------------------ กิจกรรม 19.1
+def lathe(profile, m, v=40):
+    """ผิวหมุนรอบแกน z จากโปรไฟล์ [(รัศมี, ความสูง), ...]"""
+    verts = [(r * math.cos(2 * math.pi * i / v), r * math.sin(2 * math.pi * i / v), z) for r, z in profile for i in range(v)]
+    faces = [(k * v + i, k * v + (i + 1) % v, (k + 1) * v + (i + 1) % v, (k + 1) * v + i) for k in range(len(profile) - 1) for i in range(v)]
+    me = bpy.data.meshes.new("lathe")
+    me.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new("lathe", me)
+    bpy.context.collection.objects.link(o)
+    return finish(o, m)
+
+
+def spectrum():
+    """จุดกำเนิดของแหล่งแสงทุกชิ้นคือแกนหลอดที่ผิวโต๊ะ · ตัวเครื่องอยู่หลังไม้เมตร (ห้ามยื่นเกิน y = -0.018)"""
+    reset()
+    steel = mat("steel", (0.62, 0.65, 0.7), 0.28, 1)
+    black = mat("black", (0.018, 0.02, 0.028), 0.42)
+    grey = mat("enamelGrey", (0.30, 0.34, 0.36), 0.4, 0.15)
+    white = mat("print", (0.9, 0.92, 0.95), 0.6)
+    yellow = mat("warning", (0.85, 0.55, 0.02), 0.5)
+    red = mat("red", (0.6, 0.02, 0.03), 0.35)
+    brass = mat("brass", (0.75, 0.5, 0.16), 0.25, 1)
+    wood = mat("rackWood", (0.42, 0.21, 0.08), 0.5)
+    glass = mat("glass", (0.9, 0.95, 1), 0.05)
+    glow = mat("glow", (1, 1, 1), 0.5)
+    card = mat("slideMount", (0.80, 0.80, 0.76), 0.7)
+
+    # แหล่งจ่ายไฟแรงสูงของหลอดสเปกตรัม: ฐาน เสาหลัง แขนยึดหลอดบน-ล่าง
+    front = -0.014
+    parts = [box((0.17, 0.18, 0.066), (0, front + 0.09, 0.043), grey, 0.006, 4),
+             box((0.10, 0.055, 0.37), (0, 0.075, 0.255), grey, 0.006, 4),
+             box((0.055, 0.085, 0.034), (0, 0.027, 0.407), black, 0.005, 4),
+             box((0.045, 0.045, 0.026), (0, 0.008, 0.088), black, 0.004, 3),
+             cyl(0.0105, 0.012, (0, 0, 0.386), black, bevel=0.001),
+             cyl(0.0105, 0.006, (0, 0, 0.103), black, bevel=0.001),
+             box((0.030, 0.003, 0.022), (0.052, front - 0.0005, 0.045), black, 0.001, 2),
+             box((0.036, 0.0012, 0.024), (-0.058, front - 0.0004, 0.045), yellow, 0.0004, 1),
+             text("5000 V", 0.0085, (-0.058, front - 0.0012, 0.045), black),
+             text("SPECTRUM TUBE", 0.0085, (-0.0, front - 0.0002, 0.052), white),
+             text("POWER SUPPLY", 0.0085, (-0.0, front - 0.0002, 0.039), white)]
+    for i in range(7):
+        parts.append(box((0.06, 0.002, 0.003), (0, 0.0475, 0.25 + i * 0.012), black, 0.0006, 1))
+    for x in (-0.07, 0.07):
+        for y in (0.01, 0.15):
+            parts.append(cyl(0.009, 0.010, (x, y, 0.005), black, bevel=0.001, v=24))
+    join("Supply", parts)
+    join("Rocker", [box((0.024, 0.006, 0.016), (0, 0, 0), red, 0.0015, 2)])
+
+    # หลอดแก๊ส: ปลายป่องสองข้าง ช่วงกลางเป็นรูเล็ก — จุดกำเนิดกลางหลอด ยาว 0.29
+    join("TubeGlass", [lathe([(0.0078, -0.126), (0.0078, -0.078), (0.0066, -0.071), (0.0040, -0.066), (0.0034, -0.060),
+                              (0.0034, 0.060), (0.0040, 0.066), (0.0066, 0.071), (0.0078, 0.078), (0.0078, 0.126)], glass)])
+    caps = []
+    for s in (-1, 1):
+        caps.append(cyl(0.0088, 0.022, (0, 0, s * 0.134), steel, bevel=0.0015, v=32))
+        caps.append(cyl(0.0009, 0.030, (0, 0, s * 0.112), steel, v=8))
+        caps.append(cyl(0.0032, 0.012, (0, 0, s * 0.094), steel, bevel=0.0005, v=16))
+    join("TubeCaps", caps)
+    join("TubeCore", [cyl(0.0017, 0.136, (0, 0, 0), glow, v=16)])
+    join("TubeEnds", [cyl(0.0060, 0.046, (0, 0, s * 0.100), glow, bevel=0.002, v=24) for s in (-1, 1)])
+
+    # ที่เสียบเก็บหลอด
+    rack = box((0.16, 0.06, 0.035), (0, 0, 0.0175), wood, 0.004, 3)
+    for x in (-0.04, 0.04):
+        cut(rack, cyl(0.0098, 0.05, (x, 0, 0.037), wood, v=32))
+    join("Rack", [rack, text("H2", 0.013, (-0.04, -0.0302, 0.0175), white), text("Ne", 0.013, (0.04, -0.0302, 0.0175), white)])
+
+    # หลอดไส้แก้วใสบนขั้ว
+    parts = [cyl(0.052, 0.018, (0, 0.012, 0.009), black, bevel=0.004, v=64),
+             cyl(0.013, 0.09, (0, 0, 0.060), black, bevel=0.002),
+             cyl(0.0175, 0.040, (0, 0, 0.118), black, bevel=0.003),
+             cyl(0.0132, 0.014, (0, 0, 0.144), brass, bevel=0.001),
+             cyl(0.0008, 0.050, (-0.008, 0, 0.180), steel, v=8), cyl(0.0008, 0.105, (0.008, 0, 0.2075), steel, v=8)]
+    join("LampBase", parts)
+    prof = [(0.0125, 0.150), (0.0135, 0.160), (0.0175, 0.176)]
+    for i in range(15):
+        a = math.radians(-38 + i * 9.1)
+        prof.append((max(0.0003, 0.031 * math.cos(a)), 0.232 + 0.031 * math.sin(a) * (1.35 if a < 0 else 1.05)))
+    prof[-1] = (0.0003, prof[-1][1])
+    join("LampGlass", [lathe(prof, glass, 56)])
+    n = 11
+    pts = [Vector((-0.008, 0, 0.205))] + [Vector((0.0016 * math.cos(i * math.pi / 2), 0.0016 * math.sin(i * math.pi / 2), 0.208 + i * 0.0486 / (4 * n))) for i in range(4 * n + 1)] + [Vector((0.008, 0, 0.2595))]
+    c = wire(pts, 0.00045, glow)
+    join("Filament", [c])
+
+    # สายไฟจากหลังเครื่องไปตกขอบโต๊ะ
+    join("Cord", [wire([Vector(p) for p in ((0.03, 0.14, 0.02), (0.04, 0.19, 0.006), (0.09, 0.25, 0.0035), (0.05, 0.32, 0.0035), (0.09, 0.385, 0.004), (0.095, 0.40, -0.05))], 0.0032, black)])
+
+    # ขาตั้งไม้เมตร: จับขอบล่างของไม้ (ผิวหน้าไม้อยู่ที่ y = 0 หนา 8 มม. ขอบล่างสูง 0.0925)
+    join("RulerStand", [box((0.055, 0.085, 0.012), (0, 0.004, 0.006), black, 0.003, 3),
+                        cyl(0.0055, 0.082, (0, 0.004, 0.048), steel, bevel=0.0005, v=24),
+                        box((0.034, 0.018, 0.008), (0, 0.004, 0.0885), black, 0.0015, 2),
+                        box((0.034, 0.004, 0.012), (0, -0.0022, 0.0925), black, 0.001, 2),
+                        box((0.034, 0.004, 0.026), (0, 0.0102, 0.0995), black, 0.001, 2),
+                        cyl(0.005, 0.010, (0, 0.017, 0.100), steel, "Y", 0.001, 20)])
+
+    # เกรตติงในกรอบสไลด์ บนขาตั้ง (กลางช่องสูง 0.25)
+    E = 0.25
+    frame = box((0.066, 0.0035, 0.066), (0, 0, E), card, 0.0012, 2)
+    cut(frame, box((0.044, 0.02, 0.044), (0, 0, E), card, 0))
+    join("GratingStand", [frame,
+                          text("5300 LINES/CM", 0.0052, (0, -0.0019, E + 0.0275), black),
+                          box((0.030, 0.012, 0.016), (0, 0, E - 0.038), black, 0.002, 2),
+                          cyl(0.0055, E - 0.055, (0, 0, (E - 0.045) / 2 + 0.005), steel, bevel=0.0005, v=24),
+                          cyl(0.010, 0.022, (0, 0, 0.026), black, bevel=0.002, v=32),
+                          cyl(0.044, 0.014, (0, 0, 0.007), black, bevel=0.003, v=64)])
+    export("spectrum.glb")
+
+
+for name in ARGS[1:] or ("polarizer", "spectrum", "dice"):
+    {"polarizer": polarizer, "spectrum": spectrum, "dice": dice}[name]()
