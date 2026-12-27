@@ -1,0 +1,252 @@
+"""โมเดลอุปกรณ์ของห้องทดลองเสมือน ฟิสิกส์ 6 (กิจกรรม 18.1, 20.1, 20.2)
+
+สร้างใหม่ทั้งหมดด้วย:  blender -b --factory-startup -P tools/blender/lab_models.py -- public/labs
+หน่วยเมตร · ผิวโต๊ะคือ z = 0 · ด้านหน้าอุปกรณ์หันไปทาง -Y (three.js: +Z)
+"""
+import bpy, math, sys, os
+from mathutils import Vector
+
+OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
+AXIS = 0.115  # ความสูงของแนวแสงจากผิวโต๊ะ (ต้องตรงกับ AXIS_Y ใน polarizer/scene.ts)
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def mat(name, color, rough=0.5, metal=0.0, emit=None):
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    if emit:
+        b.inputs["Emission Color"].default_value = (*emit, 1)
+        b.inputs["Emission Strength"].default_value = 1
+    return m
+
+
+def finish(o, m, bevel=0.0, seg=3):
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    if bevel:
+        b = o.modifiers.new("bevel", "BEVEL")
+        b.width, b.segments, b.limit_method = bevel, seg, "ANGLE"
+    bpy.context.view_layer.objects.active = o
+    for x in bpy.context.selected_objects:
+        x.select_set(False)
+    o.select_set(True)
+    for md in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=md.name)
+    bpy.ops.object.shade_auto_smooth(angle=math.radians(35))
+    for md in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=md.name)
+    return o
+
+
+def box(size, loc, m, bevel=0.002, seg=3, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.object
+    o.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return finish(o, m, bevel, seg)
+
+
+def cyl(r, h, loc, m, axis="Z", bevel=0.0, v=48, r2=None):
+    rot = {"Z": (0, 0, 0), "Y": (math.pi / 2, 0, 0), "X": (0, math.pi / 2, 0)}[axis]
+    bpy.ops.mesh.primitive_cone_add(vertices=v, radius1=r, radius2=r if r2 is None else r2, depth=h, location=loc, rotation=rot)
+    return finish(bpy.context.object, m, bevel)
+
+
+def cut(o, cutter):
+    b = o.modifiers.new("cut", "BOOLEAN")
+    b.object, b.operation, b.solver = cutter, "DIFFERENCE", "EXACT"
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier="cut")
+    bpy.data.objects.remove(cutter)
+
+
+def tube(ro, ri, h, loc, m, axis="Y", bevel=0.0008, v=72):
+    o = cyl(ro, h, loc, m, axis, 0, v)
+    cut(o, cyl(ri, h * 3, loc, m, axis, 0, v))
+    return finish(o, m, bevel, 2)
+
+
+def text(s, size, loc, m, rot=(math.pi / 2, 0, 0)):
+    bpy.ops.object.text_add(location=loc, rotation=rot)
+    o = bpy.context.object
+    o.data.body, o.data.size, o.data.align_x, o.data.align_y = s, size, "CENTER", "CENTER"
+    o.data.extrude = 0.0002
+    o.data.resolution_u = 3
+    bpy.ops.object.convert(target="MESH")
+    o = bpy.context.object
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    return o
+
+
+def wire(points, r, m):
+    c = bpy.data.curves.new("wire", "CURVE")
+    c.dimensions, c.bevel_depth, c.bevel_resolution, c.resolution_u = "3D", r, 3, 10
+    s = c.splines.new("BEZIER")
+    s.bezier_points.add(len(points) - 1)
+    for p, co in zip(s.bezier_points, points):
+        p.co = co
+        p.handle_left_type = p.handle_right_type = "AUTO"
+    o = bpy.data.objects.new("wire", c)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    for x in bpy.context.selected_objects:
+        x.select_set(False)
+    o.select_set(True)
+    c.materials.append(m)
+    bpy.ops.object.convert(target="MESH")
+    return bpy.context.object
+
+
+def join(name, parts, origin=(0, 0, 0)):
+    for x in bpy.context.selected_objects:
+        x.select_set(False)
+    for p in parts:
+        p.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    o = bpy.context.object
+    bpy.context.scene.cursor.location = origin
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    o.name = name
+    o.location = (0, 0, 0)  # ฉากฝั่งเว็บเป็นคนวางตำแหน่ง
+    return o
+
+
+def export(name):
+    path = os.path.join(OUT, name)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
+    tris = sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for p in o.data.polygons)
+    print(f"LAB {name}: {os.path.getsize(path)/1024:.0f} KB, {tris} tris")
+
+
+# ------------------------------------------------------------------ กิจกรรม 18.1
+def polarizer():
+    reset()
+    steel = mat("steel", (0.62, 0.65, 0.7), 0.28, 1)
+    black = mat("black", (0.018, 0.02, 0.028), 0.42)
+    blue = mat("enamelBlue", (0.03, 0.13, 0.34), 0.35, 0.2)
+    cream = mat("cream", (0.78, 0.74, 0.62), 0.45)
+    red = mat("red", (0.6, 0.02, 0.03), 0.35)
+    white = mat("print", (0.9, 0.92, 0.95), 0.6)
+    brass = mat("brass", (0.75, 0.5, 0.16), 0.25, 1)
+    refl = mat("reflector", (0.85, 0.85, 0.82), 0.3, 0.6)
+
+    # กล่องแสง: ตัวถังโลหะกลวง ช่องกลมด้านหน้า ครีบระบายความร้อนด้านบน หลอดอยู่ข้างใน
+    W, D, H = 0.15, 0.17, 0.17
+    body = box((W, D, H), (0, 0, AXIS), blue, 0.007, 4)
+    cut(body, box((W - 0.01, D - 0.01, H - 0.01), (0, 0, AXIS), blue, 0))
+    cut(body, cyl(0.044, 0.05, (0, -D / 2, AXIS), blue, "Y", 0, 72))
+    for i in range(6):
+        cut(body, box((0.09, 0.006, 0.05), (0, -0.045 + i * 0.018, AXIS + H / 2), blue, 0.0025, 2))
+    parts = [body, tube(0.052, 0.043, 0.014, (0, -D / 2 - 0.005, AXIS), black)]
+    for x in (-0.055, 0.055):
+        for y in (-0.06, 0.06):
+            parts.append(cyl(0.009, 0.03, (x, y, 0.015), black, bevel=0.002))
+    for x, m in ((-0.018, red), (0.018, black)):
+        parts.append(cyl(0.007, 0.02, (x, D / 2 + 0.008, 0.075), m, "Y", 0.0015, 24))
+        parts.append(cyl(0.0035, 0.012, (x, D / 2 + 0.02, 0.075), brass, "Y", 0.0005, 16))
+    parts.append(cyl(0.041, 0.004, (0, 0.045, AXIS), refl, "Y", 0.001))
+    parts.append(cyl(0.012, 0.03, (0, 0.03, AXIS), brass, "Y", 0.001, 32))
+    parts.append(text("RAY BOX  12 V", 0.011, (0, -D / 2 - 0.0002, AXIS + 0.068), white))
+    join("LightBox", parts)
+
+    # หม้อแปลงโวลต์ต่ำ
+    w, d, h = 0.15, 0.12, 0.11
+    parts = [box((w, d, h), (0, 0, h / 2 + 0.006), cream, 0.008, 4),
+             box((w - 0.016, 0.003, h - 0.02), (0, -d / 2 - 0.0005, h / 2 + 0.006), black, 0.001, 2)]
+    for x in (-0.055, 0.055):
+        for y in (-0.04, 0.04):
+            parts.append(cyl(0.008, 0.008, (x, y, 0.004), black, bevel=0.001, v=24))
+        parts.append(box((0.012, 0.012, 0.03), (x, 0, h + 0.02), black, 0.003))
+    parts.append(box((0.125, 0.018, 0.012), (0, 0, h + 0.036), black, 0.005, 4))
+    yf = -d / 2 - 0.002
+    knob = (-0.03, yf - 0.008, 0.066)
+    parts += [cyl(0.02, 0.016, knob, steel, "Y", 0.002, 40)]
+    # ขีดสเกล 2–12 V รอบปุ่ม เข็มชี้ที่ 8 V ตามใบกิจกรรม
+    for i, v in enumerate((2, 4, 6, 8, 10, 12)):
+        a = math.radians(220 - i * 52)
+        parts.append(text(str(v), 0.0085, (knob[0] + 0.029 * math.cos(a), yf - 0.0002, knob[2] + 0.029 * math.sin(a)), white))
+        if v == 8:
+            parts.append(box((0.016, 0.001, 0.003), (knob[0] + 0.010 * math.cos(a), knob[1] - 0.0085, knob[2] + 0.010 * math.sin(a)), red, 0.0004, 1, (0, -a, 0)))
+    for x, m in ((0.025, red), (0.05, black)):
+        parts.append(cyl(0.008, 0.018, (x, yf - 0.007, 0.035), m, "Y", 0.0015, 24))
+        parts.append(cyl(0.004, 0.012, (x, yf - 0.019, 0.035), brass, "Y", 0.0005, 16))
+    parts.append(text("AC  OUTPUT", 0.0075, (0.037, yf - 0.0002, 0.053), white))
+    parts.append(text("LOW VOLTAGE", 0.0085, (0.032, yf - 0.0002, 0.092), white))
+    join("Transformer", parts)
+
+    # ขาตั้งวงแหวน (อยู่กับที่) — จุดกำเนิดที่ผิวโต๊ะใต้แกนแสง
+    R = 0.062
+    stand = [tube(R + 0.006, R + 0.0006, 0.014, (0, 0, AXIS), black, v=96),
+             cyl(0.0055, AXIS - R - 0.008, (0, 0, (AXIS - R - 0.004) / 2 + 0.006), steel, bevel=0.0005, v=24),
+             cyl(0.011, 0.016, (0, 0, AXIS - R - 0.010), black, bevel=0.002, v=32),
+             box((0.085, 0.055, 0.012), (0, 0, 0.006), black, 0.004, 4),
+             cyl(0.009, 0.012, (0, 0, 0.017), steel, bevel=0.0015, v=32)]
+    bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=0.006, radius2=0, depth=0.003, location=(0, -0.0085, AXIS + R + 0.0045), rotation=(math.pi / 2, 0, 0))
+    stand.append(finish(bpy.context.object, red))
+    join("Holder", stand)
+
+    # วงแหวนหมุน — จุดกำเนิดที่แกนแสง หมุนรอบแกน z ของ three.js
+    ring = [tube(R, 0.047, 0.010, (0, 0, 0), steel, v=96)]
+    for i in range(48):
+        a = 2 * math.pi * i / 48
+        ring.append(cyl(0.0011, 0.009, (R * math.cos(a), 0.0, R * math.sin(a)), steel, "Y", 0, 8))
+    join("Ring", ring)
+
+    # แผ่นหน้าปัดสเกลมุม (ลายวาดด้วย canvas ฝั่งเว็บ) ไม่ต้องสร้างที่นี่
+    # สายไฟ 2 เส้น: หม้อแปลงวางขวามือ (x 0.27, y 0.10) → หลังกล่องแสง (y 0.25+) พิกัดของฉากจริง
+    T, L = Vector((0.27, 0.10, 0)), Vector((0, 0.25, 0))
+    ws = []
+    for tx, lx, m, k in ((0.025, 0.018, red, 0), (0.05, -0.018, black, 1)):
+        a = T + Vector((tx, yf - 0.024, 0.035))
+        b = L + Vector((lx, D / 2 + 0.025, 0.075))
+        side = 0.40 + 0.02 * k
+        ws.append(wire([a, a + Vector((0.012, -0.03, -0.018)), Vector((side, 0.03, 0.003)), Vector((side + 0.01, 0.22, 0.003)),
+                        Vector((0.27, 0.40 + 0.02 * k, 0.003)), Vector((0.08, 0.42 + 0.02 * k, 0.012)), b + Vector((0.0, 0.03, -0.012)), b], 0.0022, m))
+    join("Wires", ws)
+    export("polarizer.glb")
+
+
+# ------------------------------------------------------------------ กิจกรรม 20.1 / 20.2
+def dice():
+    reset()
+    wood = mat("dieWood", (0.80, 0.60, 0.36), 0.55)
+    paint = mat("diePaint", (0.85, 0.02, 0.10), 0.4)
+    felt = mat("felt", (0.025, 0.10, 0.12), 0.95)
+    rim = mat("trayWood", (0.27, 0.12, 0.05), 0.45)
+    card = mat("card", (0.10, 0.20, 0.42), 0.6)
+    s = 0.016
+    # ลูกบาศก์: ตัวไม้ + แผ่นสีบนหน้า (แยกชิ้น เพื่อเปิด/ปิดหน้าที่สองในตอนที่ 2)
+    o = box((s, s, s), (0, 0, 0), wood, 0.0016, 3)
+    o.name = "DieBody"
+    p = box((s * 0.80, s * 0.80, 0.0006), (0, 0, s / 2), paint, 0.0002, 1)
+    join("DiePaintTop", [p])
+    p = box((s * 0.80, s * 0.80, 0.0006), (0, 0, -s / 2), paint, 0.0002, 1)
+    join("DiePaintBottom", [p])
+
+    # ถาด: ช่องในกว้าง 0.40 × 0.30 ขอบสูง 3 ซม. (ต้องตรงกับ TRAY ใน dice_throws.py)
+    ix, iy, t, h = 0.40, 0.30, 0.012, 0.034
+    parts = [box((ix + 0.004, iy + 0.004, 0.004), (0, 0, 0.002), felt, 0)]
+    for sx in (-1, 1):
+        parts.append(box((t, iy + 2 * t, h), (sx * (ix + t) / 2, 0, h / 2), rim, 0.003))
+        parts.append(box((ix, t, h), (0, sx * (iy + t) / 2, h / 2), rim, 0.003))
+    join("Tray", parts)
+
+    # กล่องใส่ลูกบาศก์ เปิดด้านบน — จุดกำเนิดกลางก้นกล่อง
+    b = box((0.112, 0.112, 0.075), (0, 0, 0.0375), card, 0.004, 3)
+    cut(b, box((0.104, 0.104, 0.075), (0, 0, 0.0415), card, 0.002, 2))
+    join("Cup", [b])
+    export("dice.glb")
+
+
+polarizer()
+dice()
