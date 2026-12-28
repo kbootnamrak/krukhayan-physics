@@ -145,7 +145,7 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false, dep
     // แผงควบคุมซ้อนอยู่บนภาพ — จัดฉากให้อยู่กลางส่วนที่ไม่ถูกบัง (data-inset = บน ขวา ล่าง)
     const [top, right, bottom] = (canvas.dataset.inset ?? "0 0 0").split(" ").map(Number);
     const freeW = Math.max(w - right, w * 0.3);
-    const freeH = Math.max(h - top - bottom, h * 0.3);
+    const freeH = Math.max(h - top - bottom, h * 0.2);
     camera.aspect = freeW / freeH;
     camera.setViewOffset(freeW, freeH, 0, -top, w, h);
     resizeFns.forEach((f) => f(camera.aspect));

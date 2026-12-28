@@ -36,8 +36,11 @@ const METALS: Record<MetalId, (typeof WORK_TABLE)[number]["symbol"]> = { A: "K",
 export const METAL_IDS = Object.keys(METALS) as MetalId[];
 export const metalOf = (id: MetalId) => WORK_TABLE.find((m) => m.symbol === METALS[id])!;
 
+/** พลังงานของโฟตอนหนึ่งตัว hf (eV) */
+export const photonEnergy = (nm: number) => (PLANCK * frequency(nm) * 1e14) / E_CHARGE;
+
 /** พลังงานจลน์สูงสุดของโฟโตอิเล็กตรอน (eV) — ไม่เกิน 0 แปลว่าไม่มีอิเล็กตรอนหลุดออกมา */
-export const maxKinetic = (nm: number, metal: MetalId) => (PLANCK * frequency(nm) * 1e14) / E_CHARGE - metalOf(metal).w;
+export const maxKinetic = (nm: number, metal: MetalId) => photonEnergy(nm) - metalOf(metal).w;
 
 export const V_LIMIT = 2.5;
 const SATURATION = 8; // µA ที่ความเข้ม 100%
@@ -55,4 +58,19 @@ export const planckFromSlope = (slope: number) => slope * E_CHARGE * 1e20;
 /** ระยะห่างเฉลี่ยแบบ RMS (V) ระหว่างจุดกับเส้น V_s = slope·(f − f0) */
 export function misfit(points: { f: number; v: number }[], slope: number, f0: number): number {
   return Math.sqrt(points.reduce((s, p) => s + (p.v - slope * (p.f - f0)) ** 2, 0) / points.length);
+}
+
+/** เส้นกราฟ I–V หนึ่งเงื่อนไข วาดเฉพาะช่วงแรงดันที่นักเรียนหมุนผ่านแล้ว (lo ถึง hi) */
+export type Curve = { metal: MetalId; line: number; intensity: number; lo: number; hi: number };
+type Setting = { power: boolean; metal: MetalId; line: number; intensity: number; volts: number };
+const same = (a: Omit<Curve, "lo" | "hi">, b: Omit<Curve, "lo" | "hi">) => a.metal === b.metal && a.line === b.line && a.intensity === b.intensity;
+export const MAX_CURVES = 4;
+
+/** ต่อเส้นกราฟตามการหมุนแรงดัน เส้นของเงื่อนไขปัจจุบันอยู่ท้ายสุดเสมอ เส้นก่อนหน้าเก็บไว้เทียบถ้ายาวพอ */
+export function trace(curves: Curve[], prev: Setting, next: Setting): Curve[] {
+  if (!next.power) return curves;
+  const old = curves.find((c) => same(c, next));
+  const seen = [next.volts, ...(old ? [old.lo, old.hi] : []), ...(prev.power && same(prev, next) ? [prev.volts] : [])];
+  const { metal, line, intensity } = next;
+  return [...curves.filter((c) => c !== old && c.hi - c.lo >= 0.3), { metal, line, intensity, lo: Math.min(...seen), hi: Math.max(...seen) }].slice(-MAX_CURVES);
 }
