@@ -67,11 +67,13 @@ export function Choice(p: { legend: string; options: string[]; value: string; di
 /**
  * โครงหน้าแลปแบบเต็มจอ: ภาพ 3 มิติเต็มพื้นที่ ปุ่มที่ใช้ทดลองซ้อนอยู่ด้านล่าง
  * ตารางบันทึกผล กราฟ และคำถาม (children) อยู่ในแผงที่เปิดเมื่อต้องใช้ วิธีทดลองดูจากหนังสือเรียน
+ * float = แผงข้อมูลที่ลอยบนภาพ (ไม่ใส่ก็ได้) จอเล็กอยู่ด้านบนเต็มความกว้าง จออื่นอยู่มุมขวาบน ฉากจะเลื่อนหลบให้เอง
  */
-export function LabLayout({ title, source, stage, controls, children }: { title: string; source: string; stage: React.ReactNode; controls: React.ReactNode; children: React.ReactNode }) {
+export function LabLayout({ title, source, stage, controls, float, children }: { title: string; source: string; stage: React.ReactNode; controls: React.ReactNode; float?: React.ReactNode; children: React.ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
+  const floating = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [bare, setBare] = useState(false);
   const [full, setFull] = useState(false);
@@ -87,7 +89,12 @@ export function LabLayout({ title, source, stage, controls, children }: { title:
       const s = open ? sheet.current?.getBoundingClientRect() : undefined;
       const under = deck.current?.offsetHeight ?? 0;
       const bottom = Math.max(under + 12, s && !side ? s.height : 0);
-      const inset = `52 ${s && side ? Math.round(s.width) : 0} ${Math.round(bottom)}`;
+      const card = floating.current?.getBoundingClientRect();
+      const shown = card !== undefined && card.height > 0;
+      const wide = window.matchMedia("(min-width: 640px)").matches;
+      const top = shown && !wide ? Math.round(card.bottom - el.getBoundingClientRect().top) : 52;
+      const right = (s && side ? s.width : 0) + (shown && wide ? card.width + 8 : 0);
+      const inset = `${top} ${Math.round(right)} ${Math.round(bottom)}`;
       el.style.setProperty("--deck", `${Math.round(bottom)}px`);
       if (canvas.dataset.inset === inset) return;
       canvas.dataset.inset = inset;
@@ -98,6 +105,7 @@ export function LabLayout({ title, source, stage, controls, children }: { title:
     watch.observe(el);
     if (deck.current) watch.observe(deck.current);
     if (sheet.current) watch.observe(sheet.current);
+    if (floating.current) watch.observe(floating.current);
     return () => watch.disconnect();
   }, [open, bare]);
 
@@ -117,6 +125,12 @@ export function LabLayout({ title, source, stage, controls, children }: { title:
   return (
     <div ref={root} className="fixed inset-0 z-30 overflow-hidden bg-[oklch(20%_0.02_265)]">
       {stage}
+      <div
+        ref={floating}
+        className={`absolute inset-x-2 top-[112px] max-h-[calc(100dvh-var(--deck,0px)-68px)] overflow-y-auto sm:left-auto sm:top-[60px] sm:w-80 ${open ? "max-lg:hidden lg:right-[26.5rem]" : ""}`}
+      >
+        {float}
+      </div>
       <header className="absolute inset-x-0 top-0 flex items-center gap-2 bg-[oklch(16%_0.03_265_/_0.82)] px-2 py-1 text-[oklch(97%_0.01_265)]">
         <Link href="/lab" className="inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 text-sm font-semibold hover:bg-[oklch(100%_0_0_/_0.12)]">
           <span aria-hidden className="mr-1.5">
@@ -146,7 +160,7 @@ export function LabLayout({ title, source, stage, controls, children }: { title:
       </header>
 
       <div className={`pointer-events-none absolute bottom-0 left-0 right-0 flex justify-center p-2 ${open ? "max-lg:invisible lg:right-[26rem]" : ""}`}>
-        <div ref={deck} className="pointer-events-auto relative max-h-[44dvh] max-w-full overflow-y-auto rounded-sm border-2 border-slate-300 bg-[color-mix(in_oklch,var(--color-white)_90%,transparent)] p-2.5">
+        <div ref={deck} className={`pointer-events-auto relative max-h-[44dvh] max-w-full overflow-y-auto rounded-sm border-2 border-slate-300 bg-[color-mix(in_oklch,var(--color-white)_90%,transparent)] p-2.5 ${float ? "max-sm:max-h-[36dvh]" : ""}`}>
           <div className={bare ? "hidden" : "flex flex-wrap items-end gap-x-5 gap-y-2 pr-14"}>{controls}</div>
           <button
             type="button"

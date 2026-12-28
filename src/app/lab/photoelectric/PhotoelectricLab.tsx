@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { parseNumber } from "@/lib/decay";
-import { LINES, METAL_IDS, PLANCK, V_LIMIT, WORK_TABLE, current, frequency, metalOf, misfit, planckFromSlope, type MetalId } from "@/lib/photoelectric";
+import { LINES, METAL_IDS, PLANCK, V_LIMIT, WORK_TABLE, current, frequency, metalOf, misfit, planckFromSlope, trace, type Curve, type MetalId } from "@/lib/photoelectric";
 import { Choice, LabLayout, Panel, SceneFrame, Views, chip, field, useScene } from "../_shared/ui";
+import { CurrentGraph, EnergyBars } from "./overlays";
 import type { PhotoState, PhotoView } from "./scene";
 
 /**
  * แลปเสริม ปรากฏการณ์โฟโตอิเล็กทริก (หัวข้อ 19.2)
+ * มุม "ยิงทีละโฟตอน" ใช้โลหะที่บอกชื่อจากตาราง 19.2 ไม่ใช่โลหะปริศนา เพราะแท่งพลังงานแสดงค่า W
  * ตอนที่ 1 เปลี่ยนความเข้มแสง → กระแสสูงสุดเปลี่ยน แต่ V_s เท่าเดิม
  * ตอนที่ 2 เปลี่ยนความถี่ → วัด V_s วาดกราฟ หาค่า h และฟังก์ชันงาน แล้วเทียบตารางว่าแคโทดเป็นโลหะใด
  */
-const START: PhotoState = { power: false, roomLight: true, view: "table", electrons: true, metal: "A", line: 2, intensity: 1, volts: 0 };
+const START: PhotoState = { power: false, roomLight: true, view: "table", electrons: true, metal: "A", line: 2, intensity: 1, volts: 0, fastest: false, knownW: WORK_TABLE[2].w };
 const LEVELS = [0.25, 0.5, 1];
 const MIN_POINTS = 3;
 
@@ -31,16 +33,26 @@ export default function PhotoelectricLab() {
   const [one, setOne] = useState<Part1>(emptyPart1);
   const [two, setTwo] = useState<Record<MetalId, Part2>>(() => ({ A: emptyPart2(), B: emptyPart2(), C: emptyPart2() }));
   const [note, setNote] = useState("");
-  const { canvasRef, scene, failed } = useScene((canvas) => import("./scene").then(({ createPhotoScene }) => createPhotoScene(canvas, START)));
+  const [curves, setCurves] = useState<Curve[]>([]);
+  const [graph, setGraph] = useState(true);
+  const [tally, setTally] = useState({ fired: 0, freed: 0 });
+  const { canvasRef, scene, failed } = useScene((canvas) =>
+    import("./scene").then(({ createPhotoScene }) => createPhotoScene(canvas, START, (out) => setTally((t) => ({ fired: t.fired + 1, freed: t.freed + (out ? 1 : 0) }))))
+  );
 
   useEffect(() => {
     scene?.update(s);
   }, [scene, s]);
 
   const set = (next: Partial<PhotoState>) => {
-    setS({ ...s, ...next });
+    const now = { ...s, ...next };
+    setS(now);
+    setCurves(trace(curves, s, now));
+    if (now.line !== s.line || now.knownW !== s.knownW) setTally({ fired: 0, freed: 0 });
     setNote("");
   };
+  const photon = s.view === "photon";
+  const known = WORK_TABLE.find((m) => m.w === s.knownW)!;
   const setVolts = (v: number) => set({ volts: Math.max(-V_LIMIT, Math.min(V_LIMIT, Math.round(v * 100) / 100)) });
   const amps = s.power ? current(LINES[s.line].nm, s.metal, s.intensity, s.volts) : 0;
   const mine = two[s.metal];
@@ -97,79 +109,111 @@ export default function PhotoelectricLab() {
       title="ปรากฏการณ์โฟโตอิเล็กทริก"
       source="แลปเสริม ฟิสิกส์ เล่ม 6 หัวข้อ 19.2 หน้า 81–92"
       stage={
-        <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของหลอดไอปรอท จานแผ่นกรองแสง หลอดโฟโต และมิเตอร์" ready={scene !== null} failed={failed} hint={s.view === "tube" && s.electrons ? "จุดฟ้าคือแบบจำลองโฟโตอิเล็กตรอน ของจริงมองไม่เห็น" : "ลากเพื่อหมุนดูรอบโต๊ะ"}>
+        <SceneFrame canvasRef={canvasRef} label="ภาพ 3 มิติของหลอดไอปรอท จานแผ่นกรองแสง หลอดโฟโต และมิเตอร์" ready={scene !== null} failed={failed} hint={s.view === "table" ? "ลากเพื่อหมุนดูรอบโต๊ะ" : "ภาพขยายแบบจำลอง จุดฟ้าคือโฟโตอิเล็กตรอน ของจริงมองไม่เห็น"}>
           <Views
             options={[
               ["table", "มุมโต๊ะ"],
-              ["tube", "ดูในหลอดโฟโต"],
+              ["model", "ขยายในหลอด"],
+              ["photon", "ยิงทีละโฟตอน"],
             ]}
             value={s.view}
             onPick={(v: PhotoView) => {
               setS({ ...s, view: v });
+              setNote("");
               if (s.view === v) scene?.recenter();
             }}
           />
         </SceneFrame>
       }
+      float={
+        photon ? (
+          <EnergyBars line={s.line} metal={known.name} w={known.w} fired={tally.fired} freed={tally.freed} />
+        ) : (
+          graph && <CurrentGraph curves={curves} volts={s.volts} amps={amps} live={s.power} onHide={() => setGraph(false)} onClear={() => setCurves(curves.slice(-1))} />
+        )
+      }
       controls={
         <>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={s.power} onClick={() => set({ power: !s.power })} className={chip(s.power)}>
-              หลอดไอปรอท: {s.power ? "เปิด" : "ปิด"}
-            </button>
-            <button type="button" aria-pressed={!s.roomLight} onClick={() => set({ roomLight: !s.roomLight })} className={chip(!s.roomLight)}>
-              ไฟห้อง: {s.roomLight ? "เปิด" : "ปิด"}
-            </button>
-            <button type="button" aria-pressed={s.electrons} onClick={() => set({ electrons: !s.electrons })} className={chip(s.electrons)}>
-              แสดงอิเล็กตรอน: {s.electrons ? "เปิด" : "ปิด"}
-            </button>
-          </div>
-          <div className="w-80 max-w-full space-y-1">
-          <div className="grid grid-cols-2 gap-2 text-sm text-slate-600">
-            <p>
-              ความต่างศักย์ <b className="block font-num tnum text-xl text-slate-800">{signed(s.volts)} V</b>
-            </p>
-            <p>
-              กระแส <b className="block font-num tnum text-xl text-slate-800">{amps.toFixed(2)} µA</b>
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setVolts(s.volts - 0.01)} className={chip(false)} aria-label="ลดความต่างศักย์ 0.01 โวลต์">
-              −0.01
-            </button>
-            <input
-              type="range"
-              aria-label="ความต่างศักย์ระหว่างแอโนดกับแคโทด (โวลต์)"
-              min={-V_LIMIT}
-              max={V_LIMIT}
-              step={0.01}
-              value={s.volts}
-              onChange={(e) => setVolts(Number(e.target.value))}
-              className="h-11 min-w-0 flex-1 accent-[var(--trace-cyan)]"
-            />
-            <button type="button" onClick={() => setVolts(s.volts + 0.01)} className={chip(false)} aria-label="เพิ่มความต่างศักย์ 0.01 โวลต์">
-              +0.01
-            </button>
-          </div>
-          {note && (
-            <p role="status" className="text-sm font-semibold text-amber-700">
-              {note}
-            </p>
-          )}
-          </div>
-          {part === 1 ? (
+          {photon ? (
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => recordOne("sat")} className={`${chip(false)} py-2`}>
-                บันทึกกระแสสูงสุด
-              </button>
-              <button type="button" onClick={() => recordOne("stop")} className={`${chip(false)} py-2`}>
-                บันทึก V<sub>s</sub>
-              </button>
+              {[1, 5].map((n) => (
+                <button key={n} type="button" disabled={!scene} onClick={() => scene?.fire(n)} className={chip(false)}>
+                  ยิงโฟตอน {n} ตัว
+                </button>
+              ))}
             </div>
           ) : (
-              <button type="button" onClick={recordTwo} className={chip(false)}>
-                บันทึกค่าของแสง {LINES[s.line].nm} nm
+            <>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-pressed={s.power} onClick={() => set({ power: !s.power })} className={chip(s.power)}>
+                หลอดไอปรอท: {s.power ? "เปิด" : "ปิด"}
               </button>
+              <button type="button" aria-pressed={graph} onClick={() => setGraph(!graph)} className={chip(graph)}>
+                กราฟ I–V
+              </button>
+              {s.view === "table" ? (
+                <button type="button" aria-pressed={!s.roomLight} onClick={() => set({ roomLight: !s.roomLight })} className={chip(!s.roomLight)}>
+                  ไฟห้อง: {s.roomLight ? "เปิด" : "ปิด"}
+                </button>
+              ) : (
+                <>
+                  <button type="button" aria-pressed={s.electrons} onClick={() => set({ electrons: !s.electrons })} className={chip(s.electrons)}>
+                    แสดงอิเล็กตรอน: {s.electrons ? "เปิด" : "ปิด"}
+                  </button>
+                  <button type="button" disabled={!s.electrons} aria-pressed={s.fastest} onClick={() => set({ fastest: !s.fastest })} className={chip(s.fastest)}>
+                    เฉพาะพลังงานสูงสุด
+                  </button>
+                </>
+              )}
+            </div>
+            <div className="w-80 max-w-full space-y-1">
+            <div className="grid grid-cols-2 gap-2 text-sm text-slate-600">
+              <p>
+                ความต่างศักย์ <b className="block font-num tnum text-xl text-slate-800">{signed(s.volts)} V</b>
+              </p>
+              <p>
+                กระแส <b className="block font-num tnum text-xl text-slate-800">{amps.toFixed(2)} µA</b>
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setVolts(s.volts - 0.01)} className={chip(false)} aria-label="ลดความต่างศักย์ 0.01 โวลต์">
+                −0.01
+              </button>
+              <input
+                type="range"
+                aria-label="ความต่างศักย์ระหว่างแอโนดกับแคโทด (โวลต์)"
+                min={-V_LIMIT}
+                max={V_LIMIT}
+                step={0.01}
+                value={s.volts}
+                onChange={(e) => setVolts(Number(e.target.value))}
+                className="h-11 min-w-0 flex-1 accent-[var(--trace-cyan)]"
+              />
+              <button type="button" onClick={() => setVolts(s.volts + 0.01)} className={chip(false)} aria-label="เพิ่มความต่างศักย์ 0.01 โวลต์">
+                +0.01
+              </button>
+            </div>
+            {note && (
+              <p role="status" className="text-sm font-semibold text-amber-700">
+                {note}
+              </p>
+            )}
+            </div>
+            {part === 1 ? (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => recordOne("sat")} className={`${chip(false)} py-2`}>
+                  บันทึกกระแสสูงสุด
+                </button>
+                <button type="button" onClick={() => recordOne("stop")} className={`${chip(false)} py-2`}>
+                  บันทึก V<sub>s</sub>
+                </button>
+              </div>
+            ) : (
+                <button type="button" onClick={recordTwo} className={chip(false)}>
+                  บันทึกค่าของแสง {LINES[s.line].nm} nm
+                </button>
+            )}
+            </>
           )}
           <Group legend="แผ่นกรองแสง (ความยาวคลื่น)">
             {LINES.map((l, i) => (
@@ -179,20 +223,32 @@ export default function PhotoelectricLab() {
               </button>
             ))}
           </Group>
-          <Group legend="ความเข้มแสง (ปรับที่ม่านแสง)">
-            {LEVELS.map((v) => (
-              <button key={v} type="button" aria-pressed={s.intensity === v} onClick={() => set({ intensity: v })} className={chip(s.intensity === v)}>
-                {v * 100}%
-              </button>
-            ))}
-          </Group>
-          <Group legend="โลหะที่ใช้ทำแคโทด">
-            {METAL_IDS.map((m) => (
-              <button key={m} type="button" aria-pressed={s.metal === m} onClick={() => set({ metal: m })} className={chip(s.metal === m)}>
-                โลหะ {m}
-              </button>
-            ))}
-          </Group>
+          {photon ? (
+            <Group legend="โลหะที่ใช้ทำแคโทด (W จากตาราง 19.2)">
+              {WORK_TABLE.map((m) => (
+                <button key={m.symbol} type="button" aria-pressed={m === known} onClick={() => set({ knownW: m.w })} className={chip(m === known)}>
+                  {m.name} {m.w.toFixed(1)} eV
+                </button>
+              ))}
+            </Group>
+          ) : (
+            <>
+              <Group legend="ความเข้มแสง (ปรับที่ม่านแสง)">
+                {LEVELS.map((v) => (
+                  <button key={v} type="button" aria-pressed={s.intensity === v} onClick={() => set({ intensity: v })} className={chip(s.intensity === v)}>
+                    {v * 100}%
+                  </button>
+                ))}
+              </Group>
+              <Group legend="โลหะที่ใช้ทำแคโทด">
+                {METAL_IDS.map((m) => (
+                  <button key={m} type="button" aria-pressed={s.metal === m} onClick={() => set({ metal: m })} className={chip(s.metal === m)}>
+                    โลหะ {m}
+                  </button>
+                ))}
+              </Group>
+            </>
+          )}
         </>
       }
     >
