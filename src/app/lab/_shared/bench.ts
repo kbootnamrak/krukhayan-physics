@@ -5,12 +5,14 @@ import { createStage } from "./stage";
 type P3 = [number, number, number];
 export type ViewSpec = { pos: P3; look: P3; hfov: number; min?: number; max?: number };
 
-export async function createBench(canvas: HTMLCanvasElement, views: Record<string, ViewSpec>, first: string, { model = "/labs/magnet.glb", depth = 1 } = {}) {
-  const stage = await createStage(canvas, { depth });
+export async function createBench(canvas: HTMLCanvasElement, views: Record<string, ViewSpec>, first: string, { model = "/labs/magnet.glb", depth = 1, glow = false }: { model?: string | null; depth?: number; glow?: boolean } = {}) {
+  const stage = await createStage(canvas, { depth, glow });
   const { scene, camera, controls } = stage;
-  let part: (name: string) => THREE.Object3D;
+  let part = (name: string): THREE.Object3D => {
+    throw new Error(`ฉากนี้ไม่มีโมเดล ${name}`);
+  };
   try {
-    part = await stage.loadModel(model);
+    if (model) part = await stage.loadModel(model);
   } catch (e) {
     stage.dispose();
     throw e;

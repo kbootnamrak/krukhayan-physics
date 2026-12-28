@@ -116,6 +116,13 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false, dep
     invalidate();
   }
 
+  /** มุมขยายระดับอะตอม: ซ่อนห้องกับโต๊ะ เหลือพื้นสีเดียว (null = กลับมาที่ห้อง) */
+  function setVoid(color: string | null) {
+    scene.background = color ? new THREE.Color(color) : room;
+    table.visible = color === null;
+    invalidate();
+  }
+
   // ---------------------------------------------------------------- วนวาดเมื่อจำเป็น
   const frameFns: ((dt: number) => boolean | void)[] = [];
   const resizeFns: ((aspect: number) => void)[] = [];
@@ -175,6 +182,7 @@ export async function createStage(canvas: HTMLCanvasElement, { glow = false, dep
     renderer,
     loadModel,
     setRoomLight,
+    setVoid,
     invalidate,
     dispose,
     track: <T extends { dispose: () => void }>(x: T) => (loaded.push(x), x),
