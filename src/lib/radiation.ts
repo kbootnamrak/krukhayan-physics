@@ -73,6 +73,8 @@ export function countRate(source: SourceId, absorber: AbsorberId, d: number): nu
 
 /** สุ่มจำนวนครั้งที่นับได้เมื่อค่าเฉลี่ยเป็น mean (การแจกแจงปัวซง) */
 export function poisson(mean: number, random = Math.random): number {
+  // ค่าเฉลี่ยมากใช้การแจกแจงปกติแทน ผลเท่ากันแต่ไม่ต้องวนหลายล้านรอบ
+  if (mean > 1000) return Math.max(0, Math.round(mean + Math.sqrt(mean) * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())));
   let left = mean;
   let n = 0;
   while (left > 0) {

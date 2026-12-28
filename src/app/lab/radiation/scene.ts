@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { ABSORBERS, ALPHA_RANGE, COUNT_SECONDS, RAYS, SOURCES, betaEnergy, countRate, path, poisson, transmission, type AbsorberId, type Ray, type SourceId } from "@/lib/radiation";
 import { createBench } from "../_shared/bench";
+import { createCounter, wavePacket } from "../_shared/counter";
 import { decal, glassMaterial, solid } from "../_shared/glass";
 
 /**
@@ -42,7 +43,6 @@ export async function createRadiationScene(canvas: HTMLCanvasElement, initial: R
   const steel = solid("#b9c0c9", 0.28, 0.9);
   const lead = solid("#7c838d", 0.6, 0.35);
   const black = solid("#1b1e24", 0.45, 0.1);
-  const paint = solid("#e3ddcd", 0.45);
   const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, [x, y, z]: [number, number, number], lie = false) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -129,40 +129,10 @@ export async function createRadiationScene(canvas: HTMLCanvasElement, initial: R
   arm.castShadow = false;
 
   // ---------------------------------------------------------------- เครื่องนับ
-  const BOX = [0.13, 0.055, -0.23] as const;
-  add(bench, box(0.2, 0.1, 0.12, 0.006), paint, [...BOX]);
-  add(bench, box(0.188, 0.088, 0.004, 0.002), solid("#2a3038", 0.5), [BOX[0], BOX[1], BOX[2] + 0.0595]);
-  const screen = decal(0.12, 0.04, 5000, () => {});
-  screen.material.dispose();
-  const lit = new THREE.MeshBasicMaterial({ map: screen.map, toneMapped: false });
-  (screen as THREE.Mesh).material = lit;
-  screen.position.set(BOX[0] - 0.02, BOX[1] + 0.014, BOX[2] + 0.0622);
-  bench.add(screen);
-  const plate = decal(0.18, 0.016, 5000, (c, W, H) => {
-    c.fillStyle = "#2a3038";
-    c.fillRect(0, 0, W, H);
-    c.fillStyle = "#e8e4d6";
-    c.font = `600 ${H * 0.5}px sans-serif`;
-    c.textBaseline = "middle";
-    c.fillText("GEIGER–MÜLLER COUNTER", H * 0.4, H / 2);
-  });
-  plate.position.set(BOX[0], BOX[1] - 0.03, BOX[2] + 0.0622);
-  bench.add(plate);
-  const lampMat = new THREE.MeshBasicMaterial({ color: "#3a0d0a" });
-  const lamp = add(bench, new THREE.SphereGeometry(0.0055, 20, 14), lampMat, [BOX[0] + 0.066, BOX[1] + 0.014, BOX[2] + 0.063]);
-  lamp.castShadow = false;
-  const drawScreen = (n: number, left: number) =>
-    screen.paint((c, W, H) => {
-      c.fillStyle = "#0b0405";
-      c.fillRect(0, 0, W, H);
-      c.fillStyle = "#ff4a3d";
-      c.font = `700 ${H * 0.68}px ui-monospace, Consolas, monospace`;
-      c.textBaseline = "middle";
-      c.textAlign = "right";
-      c.fillText(String(n).padStart(4, "0"), W * 0.58, H * 0.53);
-      c.font = `600 ${H * 0.3}px ui-monospace, Consolas, monospace`;
-      c.fillText(`${left.toFixed(1)} s`, W * 0.97, H * 0.68);
-    });
+  const counter = createCounter("GEIGER–MÜLLER COUNTER", 4);
+  counter.group.position.set(0.13, 0.055, -0.23);
+  bench.add(counter.group);
+  const drawScreen = (n: number, left: number) => counter.show(n, `${left.toFixed(1)} s`);
 
   let cable: THREE.Mesh | null = null;
   function wire(x: number) {
@@ -252,7 +222,7 @@ export async function createRadiationScene(canvas: HTMLCanvasElement, initial: R
 
   // ---------------------------------------------------------------- จุดรังสี (แบบจำลอง)
   type Dot = { s: number; end: number; ray: Ray; energy: number; a: number; b: number; hit: number | null };
-  const geo: Record<Ray, THREE.BufferGeometry> = { alpha: new THREE.SphereGeometry(0.0021, 12, 10), beta: new THREE.SphereGeometry(0.0013, 10, 8), gamma: wave() };
+  const geo: Record<Ray, THREE.BufferGeometry> = { alpha: new THREE.SphereGeometry(0.0021, 12, 10), beta: new THREE.SphereGeometry(0.0013, 10, 8), gamma: wavePacket(0.013, 0.0016, 4, 0.00042) };
   const clouds = RAYS.map((ray) => {
     const m = new THREE.InstancedMesh(geo[ray], new THREE.MeshBasicMaterial({ color: new THREE.Color(RAY_COLOR[ray]).multiplyScalar(1.5) }), MAX);
     m.frustumCulled = false;
@@ -376,7 +346,7 @@ export async function createRadiationScene(canvas: HTMLCanvasElement, initial: R
   function count(dt: number, s: RadState) {
     if (flash > 0) {
       flash -= dt;
-      if (flash <= 0) lampMat.color.set("#3a0d0a");
+      if (flash <= 0) counter.lamp(false);
     }
     if (!run) return flash > 0;
     const step = Math.min(dt * HURRY, run.left);
@@ -385,7 +355,7 @@ export async function createRadiationScene(canvas: HTMLCanvasElement, initial: R
     run.left -= step;
     if (got > 0) {
       flash = 0.05;
-      lampMat.color.set("#ff3a24").multiplyScalar(2);
+      counter.lamp(true);
       events.onClick();
     }
     const done = run.left <= 1e-6;
@@ -454,13 +424,4 @@ export async function createRadiationScene(canvas: HTMLCanvasElement, initial: R
     },
     dispose: () => stage.dispose(),
   };
-}
-
-/** ขบวนคลื่นสั้น ๆ แทนโฟตอนแกมมา */
-function wave() {
-  const pts = Array.from({ length: 41 }, (_, i) => {
-    const x = (i / 40 - 0.5) * 0.013;
-    return new THREE.Vector3(x, 0.0016 * Math.cos((x / 0.013) * Math.PI) * Math.sin((x / 0.0032) * Math.PI * 2), 0);
-  });
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.00042, 5);
 }
