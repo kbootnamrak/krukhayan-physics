@@ -23,7 +23,8 @@ export default async function DashboardPage() {
 
   const links = [
     { href: "/dashboard/courses", label: "รายวิชาของฉัน", note: isTeacher ? "กรอกคะแนน · นักเรียน · สื่อการสอน" : "ดูคะแนนและสื่อการสอน", color: "var(--trace-magenta)" },
-    { href: "/dashboard/guide/physics5-final", label: "แนวข้อสอบปลายภาค ฟิสิกส์ 5", note: "หัวข้อ · สูตร · จุดที่ต้องระวัง", color: "var(--trace-cyan)" },
+    { href: "/dashboard/guide/physics6-midterm", label: "แนวข้อสอบกลางภาค ฟิสิกส์ 6", note: "ว33206 · หัวข้อ สูตร จุดที่ต้องระวัง", color: "var(--trace-cyan)" },
+    { href: "/guide/science-m6-midterm", label: "แนวข้อสอบกลางภาค วิทย์กายภาพ", note: "ว30123 · คลื่นกลและเสียง", color: "var(--trace-lime)" },
     { href: "/lab", label: "ห้องทดลองเสมือน 3 มิติ", note: "ทดลองตามหนังสือเรียนฟิสิกส์ ม.6", color: "var(--trace-yellow)" },
     ...(isTeacher
       ? [
